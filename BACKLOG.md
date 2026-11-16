@@ -1172,7 +1172,7 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
   - queued, refund (after the deadline), and stuck > 30 s (Poke) states.
 - **Success:** live bridges in both directions complete in the UI; the timeline matches `verify-loop` for the same order within one block interval per chain.
 - **Failure:** "filled" shown before the destination `OrderFilled` is observed; buttons offered that would revert.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-WEB — started 2026-11-17
 
 #### G-3 · Pool page and LP deposit
 - **Obj:** Make "liquidity moves to where it's needed" visible.
