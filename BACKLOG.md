@@ -828,7 +828,12 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deliverables:** the listed test files. They may fail until B-2..B-6 land. Traceability goes as status bullets mapping every PRD §15.2 case and every H1..H12 row to test names (compact: `H5 → RefundFlow.test_fillRejected_pausesRouteAndRefunds`).
 - **Success:** 100 % mapped; all pass after B-6.
 - **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
-- [ ] **Status:** IN PROGRESS — SA-QA — started 2026-11-17
+- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-17 — InstantFlow is green; the other suites fail where the hub is unfinished — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow'` "24 passed, 68 failed" (92)
+  - InstantFlow 5/0: H1, H1′, H1c, H4, H4x, H4y, both directions, ledger, fee, and timeline. Exact `instantCap` stays Instant (`VerifiedFlow.test_amountExactlyInstantCapStaysInstant`).
+  - HubRouting passes for foreign, unknown, and malformed logs, plus `OrderOpened`, `OrderFilled`, `RefundFailed`, and one-time `LiquidityAdded`. Confirm, void, ack, refund, poke, and withdrawal topics fail as no-ops.
+  - H1b/H2/H3 → `VerifiedFlow.test_H1b_H2_confirmSuccessFills` and `VerifiedFlow.test_H3_confirmFailureOrphans` (still `AwaitingConfirm`).
+  - H5 → `RefundFlow.test_H5_fillRejected_pausesRouteAndRefunds`. H6–H9d and H12 → the `RefundFlow.test_H*` names. H10/H10c → `PokeRecovery.test_H10*`. H10b, H11, and the queue drains → `QueueFlow.test_*`.
+  - Admin other than `registerSpoke` reverts `NotImplemented`. LP share mint and P1 withdrawals fail in `LpFlow`. `HubWorld.sol` is the shared fixture. Not PASS until these are green after B-6.
 
 #### B-7 · Invariant suite and gas
 - **Obj:** Prove safety under adversarial delivery before testnet.
