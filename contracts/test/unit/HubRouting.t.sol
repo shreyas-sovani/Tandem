@@ -29,6 +29,42 @@ contract HubRouting is HubWorld {
         assertEq(uint8(_status(realId)), uint8(OrderStatus.Filled), "later order");
     }
 
+    /// @dev Chain id 0 and address(0) are exact criteria. Only a stored topic equal to
+    ///      `REACTIVE_IGNORE` matches every value in that position.
+    function test_chainZeroAndAddressZeroAreNotWildcards() public {
+        IReactive.LogRecord memory rec;
+        rec.chainId = 0;
+        rec.contractAddress = address(spokeBase);
+        rec.topic0 = uint256(ITandemSpoke.OrderOpened.selector);
+        rec.topic1 = 1;
+        rec.topic2 = 2;
+        rec.topic3 = 3;
+        assertEq(system.matches(rec).length, 0, "chain 0");
+
+        rec.chainId = BASE_SEPOLIA;
+        rec.contractAddress = address(0);
+        assertEq(system.matches(rec).length, 0, "address 0");
+
+        rec.contractAddress = address(spokeBase);
+        rec.topic0 = uint256(keccak256("not-a-real-topic"));
+        address[] memory subs = system.matches(rec);
+        assertEq(subs.length, 1, "topic wildcard");
+        assertEq(subs[0], address(tandemHub));
+
+        bytes32 id = keccak256("chain-zero");
+        IReactive.LogRecord memory opened = _openedRecord(
+            BASE_SEPOLIA, address(spokeBase), id, alice, UNI_SEPOLIA, bob, 10e6, 100, _deadline()
+        );
+        opened.chainId = 0;
+        _react(opened);
+        opened.chainId = BASE_SEPOLIA;
+        opened.contractAddress = address(0);
+        _react(opened);
+        assertEq(uint8(_status(id)), uint8(OrderStatus.None), "ignored");
+        assertFalse(tandemHub.paused());
+        assertEq(_takePending().length, 0);
+    }
+
     function test_unknownTopicIgnored() public {
         IReactive.LogRecord memory rec;
         rec.chainId = BASE_SEPOLIA;
