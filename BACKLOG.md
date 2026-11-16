@@ -687,7 +687,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** tests pass; no owner path moves balances.
 - **Failure:** faucet without a cooldown; owner able to move balances.
 - **Verify:** `forge test --match-contract TandemTestUSD`.
-- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — faucet amount, cooldown, owner-only mint, and permit match §11.7 — evidence: `forge test --match-contract TandemTestUSD` "8 passed, 0 failed"
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — faucet amount, cooldown, owner-only mint, and permit match §11.7 — evidence: `forge test --match-contract TandemTestUSD` "8 passed, 0 failed" · owner-verified 2026-11-17 e302683
 
 #### A-1 · Spoke user functions
 - **Obj:** Escrow orders and LP deposits; emit hub-routable events.
