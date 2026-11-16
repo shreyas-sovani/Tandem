@@ -1185,6 +1185,10 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
 - **Success:** live bridges in both directions complete in the UI; the timeline matches `verify-loop` for the same order within one block interval per chain.
 - **Failure:** "filled" shown before the destination `OrderFilled` is observed; buttons offered that would revert.
 - [ ] **Status:** IN PROGRESS — SA-WEB — started 2026-11-17
+  - Mock desk on `/` (`NEXT_PUBLIC_MOCK=1`): 3s quote refresh, Approve and Bridge advance a local timeline and send no transaction, Filled only after a destination step, and Queue / refund-after-deadline / stuck-then-Poke are reachable without a wallet. `pnpm --filter web lint`, `typecheck`, and `build` passed 2026-11-17. Not PASS.
+  - Live quote is not called. No public hub client is wired, and `deployments/testnet.json` is absent, so `/` shows “A live quote appears after the hub is published.” and Approve/Bridge stay disabled (`flow-unpublished`).
+  - Live bridges and the verify-loop match wait on D-4 and F-3. `public/results/summary.json` is absent, so the ETA label is the sample fixture, not a measured p50.
+  - Owner recheck 2026-11-17: `pnpm --filter web lint`, `typecheck`, and `build` passed; `node --experimental-strip-types apps/web/bridge-model.check.ts` passed. HTTP 200 for `/`, `/pool`, `/proof`, and the hub-paused, route-paused, and rpc-error previews with `NEXT_PUBLIC_MOCK=1`. The 30s Poke click-through was not repeated.
 
 #### G-3 · Pool page and LP deposit
 - **Obj:** Make "liquidity moves to where it's needed" visible.
