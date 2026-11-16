@@ -96,8 +96,8 @@ Local docs snapshot: `docs/omni/*` at documentation commit `0ac3064f8a56760e67ae
 
 | # | Fact | Evidence |
 |---|---|---|
-| R1 | Reactive contracts inherit `AbstractReactive`; `SYSTEM = 0x8888888888888888888888888888888888888888`; `REACTIVE_IGNORE = 0xa65f96fc951c35ead38878e0f0b7a3c744a6f5ccc1476b313353ce31712313ad`; `react(LogRecord memory log_) external onlySystem`. | `docs/omni/lib/AbstractReactive.sol`, `docs/omni/reactive-contracts.mdx` **[V]** |
-| R2 | A minimal Omni reactive + callback pair using `reactive-lib-omni` compiles with solc 0.8.30 and the `memory` override of `react`. | Local `forge build` in scratch project **[V]** |
+| R1 | Reactive contracts inherit `AbstractReactive`; `SYSTEM = 0x8888888888888888888888888888888888888888`; `REACTIVE_IGNORE = 0xa65f96fc951c35ead38878e0f0b7a3c744a6f5ccc1476b313353ce31712313ad`; `react(LogRecord calldata log_) external onlySystem`. | `reactive-lib-omni@3ade0dcf` `IReactive.sol` (calldata, re-checked 2026-11-17). The earlier "memory" wording does not compile against the pin. **[V]** |
+| R2 | A minimal Omni reactive + callback pair using `reactive-lib-omni` compiles with solc 0.8.30 and the `calldata` override of `react`. | `contracts/test/R2Probe.t.sol` against pin `3ade0dcf` **[V]** |
 | R3 | `SYSTEM.subscribe(chainId, contract, topic0..3)` is equality-only; `REACTIVE_IGNORE` wildcard; at least one criterion must be specific; subscriptions live in the node (not readable on-chain); callable from any function of the reactive contract at any time, including `react()`. `SystemContract.subscribe` just emits `Subscribe(msg.sender, …)`. | `reactive-contracts.mdx`; `system-smart-contracts/src/omni/SystemContract.sol` L174–185 **[V]** |
 | R4 | `SYSTEM.requestCallbackV_1_0({chainId, recipient, gasLimit, payload})` emits `CallbackRequest(uint256 indexed chainId, address indexed sender, address indexed recipient, CallbackVersion version, bytes configuration)`, topic0 `0xef94dbc611c4b95bf4b8ba34b413972180c2faf26fbb480befacedd83e07b133`. No recipient allow-list exists: **any** reactive contract can request callbacks to **any** recipient. | `SystemContract.sol` L237–247, L336–344; `cast keccak` **[V]** |
 | R5 | The network overwrites the first 160 bits of the callback payload's first argument with the requesting reactive contract's address. Payloads must reserve an `address` first argument and pass `address(0)`. | `reactive-contracts.mdx` **[V]**; confirmed in a live payload by the adversarial reviewer **[V]** |
@@ -849,7 +849,7 @@ error RegistryLocked();
 #### 11.5.3 `react()` routing
 
 ```text
-react(LogRecord memory log_) external onlySystem:
+react(LogRecord calldata log_) external onlySystem:
   if log_.chainId == block.chainid && log_.contractAddress == CRON_SOURCE && log_.topic0 == CRON100_TOPIC_0:
       _onCron(); return                                            // P1
   L = _ledger[log_.chainId]
