@@ -1197,7 +1197,7 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
 - **Deps:** G-1, E-2 (live: D-4).
 - **Deliverables:** per-chain bars (pool, reserved, escrow, target); totals; share price; fee curve from `fee.ts` for both directions; LP panel (shares, value, Add liquidity); Withdraw shown only if B-9/A-4 are deployed.
 - **Success:** values equal `cast call` outputs; the fee curve at the current state equals `hub.quote`; a live deposit updates shares.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-WEB — started 2026-11-17 — mock only; live deposit waits on D-4
 
 #### G-4 · Proof and order pages
 - **Obj:** In-app evidence that needs no wallet.
