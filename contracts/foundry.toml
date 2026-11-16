@@ -9,6 +9,7 @@ via_ir = false
 evm_version = "cancun"
 fs_permissions = [
     { access = "read-write", path = "./test/vectors" },
+    { access = "read-write", path = "./out-ops" },
     { access = "read", path = "../deployments" },
 ]
 

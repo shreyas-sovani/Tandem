@@ -945,6 +945,12 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Failure:** manual re-ordering needed; hardcoded keys.
 - **Docs:** `reactive-contracts.mdx` (Sourcify flags), `economy.mdx` (`depositTo`).
 - [ ] **Status:** IN PROGRESS — SA-OPS — started 2026-11-17 — skeleton only; dry-run PASS waits on B-6
+  - Staleness 2026-11-17: documentation `0ac3064f8a56760e67aec75abf67f485f7859698` and reactive-lib-omni `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8` match the §3.1 pins. `docs/omni/SOURCE_COMMIT.txt` is that documentation SHA.
+  - `forge fmt --check` on the nine `contracts/script/*.s.sol` files: pass. Full `forge build --out out-ops --cache-path cache-ops --root contracts` later failed on `test/unit/HubRouting.t.sol:227` (`after` is reserved); that file is outside this task. `--skip test` compiled src and scripts: Compiler run successful. An earlier full build in this session, before that test file existed, also succeeded.
+  - With `DEPLOYER_PRIVATE_KEY` unset and `.env` not loaded, `Config` reverts `MissingEnv("DEPLOYER_PRIVATE_KEY")`. No default key in the scripts.
+  - Local anvil chain ids 5318007, 84532, and 1301 started. Broadcast stopped: an anvil `DEPLOYER_PRIVATE_KEY` did not reach `forge`, and the local send reverted `Insufficient funds for gas * price + value`. `lockRegistry` was not reached. Not PASS.
+  - `WriteDeployments` printed JSON that `deploymentsSchema.parse` accepted (version 1, 19 `hubParams`, pinned proxies and ms clocks). `vm.writeFile` to `out-ops/deployments-sample.json` reverted: path not allowed for write. No `deployments/testnet.json`.
+  - Owner recheck 2026-11-17: `forge fmt --check` on `contracts/script/*.s.sol` passed; `forge build --skip test --out out-owner --cache-path cache-owner --root contracts` compiled. `foundry.toml` now allows writes under `./out-ops`. Makefile targets added. Still not PASS: the three-chain dry run stopped before `lockRegistry`, and B-6 is unfinished.
 
 #### D-3 · Testnet deployment v1 (PRD §16.3 steps 1–9b)
 - **Obj:** Live Tandem on Lasna, Base Sepolia, and Unichain Sepolia.
