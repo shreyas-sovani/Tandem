@@ -687,7 +687,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** tests pass; no owner path moves balances.
 - **Failure:** faucet without a cooldown; owner able to move balances.
 - **Verify:** `forge test --match-contract TandemTestUSD`.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — faucet amount, cooldown, owner-only mint, and permit match §11.7 — evidence: `forge test --match-contract TandemTestUSD` "8 passed, 0 failed"
 
 #### A-1 · Spoke user functions
 - **Obj:** Escrow orders and LP deposits; emit hub-routable events.
@@ -1023,7 +1023,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - token ABI (tUSDC incl. `faucet`).
 - **Success:** typecheck passes; parity test passes; the schema rejects bad fixtures.
 - **Verify:** `pnpm --filter @tandem/sdk test && pnpm --filter @tandem/sdk typecheck`.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-APP — started 2026-11-17
 
 #### E-2 · SDK helpers, timing, stats, math ports
 - **Obj:** Shared logic for bench and web, bit-exact with the contracts.
