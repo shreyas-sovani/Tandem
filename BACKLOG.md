@@ -642,7 +642,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
   - `debt`, `reserves`, `depositTo`, `receive` stubs.
 - **Success:** the injected address equals the requester even when the payload carried another address; each failure mode is tested.
 - **Docs:** `CallbackProxy.sol`, `callback-contracts.mdx`.
-- [x] **Status:** PASS — SA-QA — 2026-11-17 — requester is injected at payload bytes [4:36]; in-debt and insufficient-gas revert with no `CallbackFailure` — evidence: `forge test --match-path test/harness/MockCallbackProxy.t.sol` "10 passed, 0 failed"
+- [x] **Status:** PASS — SA-QA — 2026-11-17 — requester is injected at payload bytes [4:36]; in-debt and insufficient-gas revert with no `CallbackFailure` — evidence: `forge test --match-path test/harness/MockCallbackProxy.t.sol` "10 passed, 0 failed" · owner-verified 2026-11-17 4ae9ec1
   - `CallbackFailure` topic0 is `0xc8313f695443128e273f1edfcec40b94b7deea8dfbeafd0043290d6601d999db`.
   - `depositTo` and `receive` pay debt down, then credit reserves. Delivery itself does not charge the recipient.
 
