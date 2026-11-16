@@ -703,7 +703,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** the Spoke user-function cases from PRD §15.2 pass; `bridge` gas measured (target ≤ 150k).
 - **Failure:** `orderId` mismatches the vectors; block-number timers (violates C2).
 - **Verify:** `forge test --match-path 'test/unit/Spoke*' --out out-contracts --cache-path cache-contracts`.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-CONTRACTS — started 2026-11-17
 
 #### A-2 · Spoke callbacks
 - **Obj:** Execute hub instructions idempotently, never reverting for business reasons.
@@ -1023,7 +1023,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - token ABI (tUSDC incl. `faucet`).
 - **Success:** typecheck passes; parity test passes; the schema rejects bad fixtures.
 - **Verify:** `pnpm --filter @tandem/sdk test && pnpm --filter @tandem/sdk typecheck`.
-- [ ] **Status:** IN PROGRESS — SA-APP — started 2026-11-17
+- [x] **Status:** PASS — SA-APP — 2026-11-17 — chains, deployment schema, enum ordinals, and tUSDC ABI match the PRD — evidence: `pnpm --filter @tandem/sdk test` "10 passed"; typecheck and lint clean
 
 #### E-2 · SDK helpers, timing, stats, math ports
 - **Obj:** Shared logic for bench and web, bit-exact with the contracts.
