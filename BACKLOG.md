@@ -1042,7 +1042,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - `getLogs` chunking (≤ 200 blocks Base Sepolia, ≤ 1000 Unichain Sepolia; measure Lasna's limit and record it).
 - **Success:** `orderId.ts` and `fee.ts` match `contracts/test/vectors/*.json` exactly; after D-4, a live smoke script reads the ledger and a quote.
 - **Failure:** floating-point arithmetic in the fee port.
-- [x] **Status:** PASS — SA-APP — 2026-11-17 — fee and order-id ports match the golden vectors — evidence: `pnpm --filter @tandem/sdk test` "44 passed"; typecheck and lint clean
+- [x] **Status:** PASS — SA-APP — 2026-11-17 — fee and order-id ports match the golden vectors — evidence: `pnpm --filter @tandem/sdk test` "44 passed"; typecheck and lint clean · owner-verified 2026-11-17 3d3d10f
   - Lasna `eth_getLogs` inclusive limit measured at 30,000 blocks (`-32012` at 30,001) on 2026-11-17. Base Sepolia chunks at 200, Unichain Sepolia at 1000.
 
 ### 9.10 F — bench (SA-APP)
