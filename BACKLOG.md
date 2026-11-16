@@ -722,7 +722,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** all callback cases from PRD §15.2 pass, incl. wrong caller, wrong injected sender, `FillAck` paths, transfer failure → Voided, refund failure → Open. `fill` gas measured (target ≤ 120k).
 - **Failure:** any business-condition revert.
 - **Docs:** `callback-contracts.mdx`.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-CONTRACTS — started 2026-11-17
 
 #### A-3 · Spoke admin
 - **Obj:** Owner controls that can never move tokens.
