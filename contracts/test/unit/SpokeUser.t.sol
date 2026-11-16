@@ -753,15 +753,35 @@ contract SpokeUserTest is Test {
         spoke.requestWithdrawal(1);
         vm.expectRevert(TandemSpoke.NotImplemented.selector);
         spoke.pokeWithdrawal(bytes32(0));
-        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                AbstractPayer.NotAuthorized.selector, address(this), address(proxy)
+            )
+        );
         spoke.fill(address(0), bytes32(0), address(0), 0, 0);
-        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                AbstractPayer.NotAuthorized.selector, address(this), address(proxy)
+            )
+        );
         spoke.voidOrder(address(0), bytes32(0), 0);
-        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                AbstractPayer.NotAuthorized.selector, address(this), address(proxy)
+            )
+        );
         spoke.confirmOrder(address(0), bytes32(0));
-        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                AbstractPayer.NotAuthorized.selector, address(this), address(proxy)
+            )
+        );
         spoke.settle(address(0), bytes32(0));
-        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                AbstractPayer.NotAuthorized.selector, address(this), address(proxy)
+            )
+        );
         spoke.refund(address(0), bytes32(0), 0);
         vm.expectRevert(TandemSpoke.NotImplemented.selector);
         spoke.releaseWithdrawal(address(0), bytes32(0), address(0), 0);

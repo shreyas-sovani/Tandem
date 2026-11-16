@@ -708,7 +708,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Verify:** `forge test --match-path 'test/unit/Spoke*' --out out-contracts --cache-path cache-contracts`.
 - [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — user functions, shared poke budget, and order ids match the vectors — evidence: `SpokeUserTest` "31 passed, 0 failed"; bridge gas 133,273 (target 150,000) · owner-verified 2026-11-17 6f34104
   - `SourceOrder` is packed into two slots so `bridge` stays under the gas target. Event field order is unchanged.
-  - `InterfaceConformance` now expects `bridge` without a supported destination to revert `UnsupportedDestination`. `fill` still reverts `NotImplemented`.
+  - `InterfaceConformance` expects an unsupported `bridge` to revert `UnsupportedDestination`. Direct callback calls revert `NotAuthorized`. `releaseWithdrawal` still reverts `NotImplemented`.
 
 #### A-2 · Spoke callbacks
 - **Obj:** Execute hub instructions idempotently, never reverting for business reasons.
@@ -722,7 +722,8 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** all callback cases from PRD §15.2 pass, incl. wrong caller, wrong injected sender, `FillAck` paths, transfer failure → Voided, refund failure → Open. `fill` gas measured (target ≤ 120k).
 - **Failure:** any business-condition revert.
 - **Docs:** `callback-contracts.mdx`.
-- [ ] **Status:** IN PROGRESS — SA-CONTRACTS — started 2026-11-17
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — callbacks are idempotent and revert only on auth — evidence: `SpokeCallbackTest` "24 passed, 0 failed"; `SpokeUserTest` "31 passed"; fill gas 68,769 (target 120,000)
+  - `amountOut` above `uint128` max is voided with `TransferFailed` so the callback does not revert on the storage cast.
 
 #### A-3 · Spoke admin
 - **Obj:** Owner controls that can never move tokens.

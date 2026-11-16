@@ -2,6 +2,7 @@
 pragma solidity ^0.8.29;
 
 import {Test} from "forge-std/Test.sol";
+import {AbstractPayer} from "@reactive/src/base/AbstractPayer.sol";
 import {IPayable} from "@reactive/src/interfaces/IPayable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {TandemDefaults} from "../../src/config/TandemDefaults.sol";
@@ -145,8 +146,14 @@ contract InterfaceConformanceTest is Test {
         );
         vm.expectRevert(ITandemSpoke.UnsupportedDestination.selector);
         spoke.bridge(1301, address(1), 1e6, 100, uint64(block.timestamp + 1 days));
-        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                AbstractPayer.NotAuthorized.selector, address(this), address(0xBEEF)
+            )
+        );
         spoke.fill(address(0xCAFE), bytes32(0), address(1), 1, uint64(block.timestamp + 1 days));
+        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        spoke.releaseWithdrawal(address(0xCAFE), bytes32(0), address(1), 1);
 
         TandemHub hub = new TandemHub(address(this), TandemDefaults.hubParams());
         vm.expectRevert(TandemHub.NotImplemented.selector);

@@ -10,10 +10,10 @@ import {TandemDefaults} from "../config/TandemDefaults.sol";
 import {IMsClock} from "../interfaces/IMsClock.sol";
 import {ITandemSpoke} from "../interfaces/ITandemSpoke.sol";
 import {OrderLib} from "../libraries/OrderLib.sol";
-import {DestStatus, SourceStatus, TandemTypes} from "../types/TandemTypes.sol";
+import {AckStatus, DestStatus, Reason, SourceStatus, TandemTypes} from "../types/TandemTypes.sol";
 
-/// @notice Spoke escrow. User functions and owner setters are live.
-///         Callbacks, withdrawals, and `pokeWithdrawal` still revert `NotImplemented()`.
+/// @notice Spoke escrow. User functions, hub callbacks, and owner setters are live.
+///         Withdrawals and `pokeWithdrawal` still revert `NotImplemented()`.
 contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
     using SafeERC20 for IERC20;
 
@@ -190,24 +190,113 @@ contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
         _coverDebt();
     }
 
-    function fill(address, bytes32, address, uint256, uint64) external {
-        revert NotImplemented();
+    function fill(
+        address hub_,
+        bytes32 orderId,
+        address recipient,
+        uint256 amountOut,
+        uint64 deadline
+    ) external onlyServiceProvider onlyCallbackSender(hub_) {
+        DestFill storage dest = destFills[orderId];
+        DestStatus status = dest.status;
+        if (status == DestStatus.Filled) {
+            emit FillAck(orderId, uint8(AckStatus.AlreadyFilled), dest.amountOut);
+            return;
+        }
+        if (status == DestStatus.Voided) {
+            emit FillAck(orderId, uint8(AckStatus.AlreadyVoided), 0);
+            return;
+        }
+        if (block.timestamp > deadline) {
+            dest.status = DestStatus.Voided;
+            emit OrderVoided(orderId, uint8(Reason.Expired));
+            return;
+        }
+        uint256 balance = TOKEN.balanceOf(address(this));
+        if (balance < amountOut) {
+            dest.status = DestStatus.Voided;
+            emit FillRejected(orderId, uint8(Reason.InsufficientLiquidity), balance);
+            return;
+        }
+        // `DestFill.amountOut` is uint128. A larger value cannot be stored, so void
+        // instead of reverting — callbacks revert only in the auth modifiers.
+        if (amountOut > type(uint128).max) {
+            dest.status = DestStatus.Voided;
+            emit OrderVoided(orderId, uint8(Reason.TransferFailed));
+            return;
+        }
+        dest.status = DestStatus.Filled;
+        dest.amountOut = uint128(amountOut);
+        if (!_tryTransfer(recipient, amountOut)) {
+            dest.status = DestStatus.Voided;
+            emit OrderVoided(orderId, uint8(Reason.TransferFailed));
+            return;
+        }
+        emit OrderFilled(orderId, recipient, amountOut, _nowMs(), TOKEN.balanceOf(address(this)));
     }
 
-    function voidOrder(address, bytes32, uint8) external {
-        revert NotImplemented();
+    function voidOrder(address hub_, bytes32 orderId, uint8 reason)
+        external
+        onlyServiceProvider
+        onlyCallbackSender(hub_)
+    {
+        DestFill storage dest = destFills[orderId];
+        DestStatus status = dest.status;
+        if (status == DestStatus.Filled) {
+            emit FillAck(orderId, uint8(AckStatus.AlreadyFilled), dest.amountOut);
+            return;
+        }
+        if (status == DestStatus.Voided) {
+            emit FillAck(orderId, uint8(AckStatus.AlreadyVoided), 0);
+            return;
+        }
+        dest.status = DestStatus.Voided;
+        emit OrderVoided(orderId, reason);
     }
 
-    function confirmOrder(address, bytes32) external {
-        revert NotImplemented();
+    function confirmOrder(address hub_, bytes32 orderId)
+        external
+        onlyServiceProvider
+        onlyCallbackSender(hub_)
+    {
+        if (sourceOrders[orderId].status == SourceStatus.Open) {
+            emit OrderConfirmed(orderId);
+        } else {
+            emit OrderConfirmFailed(orderId);
+        }
     }
 
-    function settle(address, bytes32) external {
-        revert NotImplemented();
+    function settle(address hub_, bytes32 orderId)
+        external
+        onlyServiceProvider
+        onlyCallbackSender(hub_)
+    {
+        SourceOrder storage order = sourceOrders[orderId];
+        if (order.status == SourceStatus.Open) order.status = SourceStatus.Settled;
     }
 
-    function refund(address, bytes32, uint8) external {
-        revert NotImplemented();
+    /// @dev `reason` is accepted so the ABI matches the hub payload. Spoke refund events omit it.
+    function refund(address hub_, bytes32 orderId, uint8)
+        external
+        onlyServiceProvider
+        onlyCallbackSender(hub_)
+    {
+        SourceOrder storage order = sourceOrders[orderId];
+        SourceStatus status = order.status;
+        if (status == SourceStatus.None || status == SourceStatus.Settled) return;
+        if (status == SourceStatus.Refunded) {
+            emit OrderRefunded(orderId, order.sender, order.amount, TOKEN.balanceOf(address(this)));
+            return;
+        }
+        order.status = SourceStatus.Refunded;
+        address sender = order.sender;
+        uint256 amount = order.amount;
+        if (!_tryTransfer(sender, amount)) {
+            order.status = SourceStatus.Open;
+            emit RefundFailed(orderId);
+            return;
+        }
+        emit OrderRefunded(orderId, sender, amount, TOKEN.balanceOf(address(this)));
     }
 
     function releaseWithdrawal(address, bytes32, address, uint256) external {
@@ -249,6 +338,13 @@ contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
         if (to == address(0)) revert ZeroAddress();
         (bool ok,) = to.call{value: amount}("");
         if (!ok) revert TransferFailed();
+    }
+
+    /// @dev Low-level `transfer`. Success is `success && (ret.length == 0 || abi.decode(ret, (bool)))`.
+    function _tryTransfer(address to, uint256 amount) internal returns (bool) {
+        (bool success, bytes memory ret) =
+            address(TOKEN).call(abi.encodeCall(IERC20.transfer, (to, amount)));
+        return success && (ret.length == 0 || abi.decode(ret, (bool)));
     }
 
     /// @dev Millisecond clock. `MS_CLOCK == 0` skips the call. A reverting or codeless clock falls back.
