@@ -765,7 +765,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - `ShareMath.t.sol`: first deposit, proportional deposits, rounding, inflation attack.
 - **Success:** tests pass; vectors written.
 - **Verify:** `forge test --match-contract 'FeeMath|ShareMath'`; `jq length contracts/test/vectors/feemath.json`.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — worked example is 24 bps then 5 bps, and share conversion rounds down — evidence: `forge test --match-contract 'FeeMath|ShareMath'` "12 passed, 0 failed"; `jq length contracts/test/vectors/feemath.json` = 81
 
 #### B-2 · Hub core, routing, Instant path
 - **Obj:** Accept, validate, price, reserve, fill, finalize.
