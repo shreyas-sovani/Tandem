@@ -8,3 +8,11 @@ dist/
 out/
 cache/
 broadcast/
+contracts/out*
+contracts/cache*
+contracts/broadcast/
+.next/
+coverage/
+docs/omni/
+*.log
+.vercel

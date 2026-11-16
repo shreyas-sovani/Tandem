@@ -1,0 +1,15 @@
+node_modules
+dist
+.next
+coverage
+contracts/lib
+contracts/out
+contracts/cache
+docs/omni
+pnpm-lock.yaml
+BACKLOG.md
+PRD.md
+reactivity_docs.md
+info.txt
+Makefile
+LICENSE

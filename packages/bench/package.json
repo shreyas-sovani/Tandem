@@ -1,0 +1,16 @@
+{
+  "name": "@tandem/bench",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "tandem-bench": "./src/cli.ts"
+  },
+  "scripts": {
+    "bench": "node --experimental-strip-types src/cli.ts",
+    "build": "pnpm exec tsc -p tsconfig.json --noEmit",
+    "lint": "pnpm exec eslint src",
+    "typecheck": "pnpm exec tsc -p tsconfig.json --noEmit",
+    "test": "node --test"
+  }
+}
