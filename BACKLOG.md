@@ -592,7 +592,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** builds; conformance and vector tests pass.
 - **Failure:** any signature, field order, enum ordinal, or default differs from the PRD.
 - **Verify:** `forge test --match-contract 'InterfaceConformance|OrderLib'`; `pnpm abi:sync && git diff --exit-code packages/sdk/src/abi`.
-- [x] **Status:** PASS — OWNER — 2026-11-17 — selectors, defaults, order vectors, and ABI sync match the PRD — evidence: `forge test --match-contract 'InterfaceConformance|OrderLib'` "7 passed, 0 failed"; `pnpm abi:sync` is deterministic (second run, identical checksums)
+- [x] **Status:** PASS — OWNER — 2026-11-17 — selectors, defaults, order vectors, and ABI sync match the PRD — evidence: `forge test --match-contract 'InterfaceConformance|OrderLib'` "7 passed, 0 failed"; `pnpm abi:sync` is deterministic (second run, identical checksums) · owner-verified 2026-11-17 1184456
   - Callback selectors match §10.3. `IMsClock.timestampMs` selector is `0x5745a677`.
   - `TandemDefaults` includes hub params, spoke min/max/buffers, and tUSDC faucet defaults (`100e6`, 1 hour) from §11.7.
   - `TandemSpoke` and `TandemHub` are ABI stubs. Every non-getter body reverts `NotImplemented()`.
