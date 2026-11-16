@@ -944,7 +944,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Success:** the full dry run completes; the JSON validates in the SDK schema.
 - **Failure:** manual re-ordering needed; hardcoded keys.
 - **Docs:** `reactive-contracts.mdx` (Sourcify flags), `economy.mdx` (`depositTo`).
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-OPS — started 2026-11-17 — skeleton only; dry-run PASS waits on B-6
 
 #### D-3 · Testnet deployment v1 (PRD §16.3 steps 1–9b)
 - **Obj:** Live Tandem on Lasna, Base Sepolia, and Unichain Sepolia.
