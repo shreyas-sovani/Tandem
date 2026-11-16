@@ -1,110 +1,212 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
-import {IReactive} from "@reactive/src/interfaces/IReactive.sol";
 import {AbstractReactive} from "@reactive/src/base/AbstractReactive.sol";
-import {ChainLedger, HubParams, Order, Quote} from "../types/TandemTypes.sol";
+import {IReactive} from "@reactive/src/interfaces/IReactive.sol";
+import {ISystemContract} from "@reactive/src/interfaces/ISystemContract.sol";
 import {ITandemHub} from "../interfaces/ITandemHub.sol";
+import {ITandemSpoke} from "../interfaces/ITandemSpoke.sol";
+import {FeeMath} from "../libraries/FeeMath.sol";
+import {
+    ChainLedger,
+    HubParams,
+    Order,
+    OrderStatus,
+    Quote,
+    Reason,
+    TandemTypes,
+    Tier
+} from "../types/TandemTypes.sol";
 
-/// @notice ABI stub. Routing and state machine land in B-2..B-9. Every body reverts.
+/// @notice Lasna hub. B-2 covers routing, registration, and the instant fill path.
+///         Queue drain, verified-tier callbacks, recovery, and LP shares stay unfinished.
 contract TandemHub is AbstractReactive, ITandemHub {
     error NotImplemented();
+
+    /// @dev `_liveHead` returns this when the queue is non-empty but the head is still unknown.
+    bytes32 internal constant _SENTINEL = bytes32(uint256(1));
+
+    struct OpenedData {
+        address sender;
+        address recipient;
+        uint256 amount;
+        uint16 maxFeeBps;
+        uint64 deadline;
+        uint64 openedAtMs;
+        uint256 spokeBalance;
+        uint64 srcChainId;
+        uint64 dstChainId;
+    }
 
     address public owner;
     bool public paused;
     bool public registryLocked;
     bool public cronSubscribed;
+    HubParams internal _params;
+    uint256[] internal _chainIds;
+    mapping(uint256 chainId => ChainLedger ledger) internal _ledger;
+    mapping(bytes32 orderId => Order order) internal _orders;
+    mapping(uint256 dst => mapping(uint256 index => bytes32 orderId)) internal _queue;
+    mapping(uint256 dst => uint256 head) internal _qHead;
+    mapping(uint256 dst => uint256 tail) internal _qTail;
     mapping(address account => uint256 shares) public sharesOf;
     uint256 public totalShares;
+    bytes32[] internal _active;
+    mapping(bytes32 orderId => uint256 index) internal _activeIndex;
+    uint256 internal _sweepCursor;
     mapping(bytes32 depositId => bool credited) public depositCredited;
+    mapping(bytes32 requestId => PendingWithdrawal withdrawal) internal _withdrawals;
     uint256 public pendingWithdrawalAssets;
 
-    constructor(address owner_, HubParams memory) payable {
+    /// @dev `params_` replaces `TandemDefaults.hubParams()`. Deployers pass one or the other.
+    constructor(address owner_, HubParams memory params_) payable {
         owner = owner_;
+        _params = params_;
     }
 
-    function react(IReactive.LogRecord calldata) external override onlySystem {
+    function react(IReactive.LogRecord calldata log_) external override onlySystem {
+        if (
+            log_.chainId == block.chainid && log_.contractAddress == TandemTypes.CRON_SOURCE
+                && log_.topic0 == TandemTypes.CRON100_TOPIC_0
+        ) {
+            _onCron();
+            return;
+        }
+
+        ChainLedger storage ledger = _ledger[log_.chainId];
+        if (!ledger.active || ledger.spoke != log_.contractAddress) return;
+
+        (bool known, bool observe, uint256 spokeBalance) = _route(log_);
+        if (!known || !observe) return;
+        _observeBalance(log_.chainId, spokeBalance, log_.blockNumber, log_.logIndex);
+    }
+
+    function registerSpoke(uint256 chainId, address spoke, uint16 weightBps) external onlyOwner {
+        if (registryLocked) revert RegistryLocked();
+        if (chainId == block.chainid || spoke == address(0)) revert UnknownChain();
+
+        ChainLedger storage ledger = _ledger[chainId];
+        if (ledger.active) revert AlreadyRegistered();
+
+        bool known = _knownChain(chainId);
+        if (known && (ledger.poolBalance != 0 || ledger.reserved != 0 || ledger.escrow != 0)) {
+            revert AlreadyRegistered();
+        }
+        if (!known) {
+            if (_chainIds.length >= TandemTypes.MAX_CHAINS) revert InvalidParams();
+            _chainIds.push(chainId);
+        }
+
+        ledger.spoke = spoke;
+        ledger.active = true;
+        ledger.weightBps = weightBps;
+        SYSTEM.subscribe(
+            chainId, spoke, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE
+        );
+        emit SpokeRegistered(chainId, spoke, weightBps);
+    }
+
+    function deactivateSpoke(uint256) external pure {
         revert NotImplemented();
     }
 
-    function registerSpoke(uint256, address, uint16) external {
+    function lockRegistry() external pure {
         revert NotImplemented();
     }
 
-    function deactivateSpoke(uint256) external {
+    function setWeights(uint256[] calldata, uint16[] calldata) external pure {
         revert NotImplemented();
     }
 
-    function lockRegistry() external {
+    function setParams(HubParams calldata) external pure {
         revert NotImplemented();
     }
 
-    function setWeights(uint256[] calldata, uint16[] calldata) external {
+    function setPaused(bool) external pure {
         revert NotImplemented();
     }
 
-    function setParams(HubParams calldata) external {
+    function setRoutePaused(uint256, bool) external pure {
         revert NotImplemented();
     }
 
-    function setPaused(bool) external {
+    function adminResend(bytes32) external pure {
         revert NotImplemented();
     }
 
-    function setRoutePaused(uint256, bool) external {
+    function adminResendWithdrawal(bytes32) external pure {
         revert NotImplemented();
     }
 
-    function adminResend(bytes32) external {
+    function setCronEnabled(bool) external pure {
         revert NotImplemented();
     }
 
-    function adminResendWithdrawal(bytes32) external {
+    function withdrawReact(address payable, uint256) external pure {
         revert NotImplemented();
     }
 
-    function setCronEnabled(bool) external {
+    function setOwner(address) external pure {
         revert NotImplemented();
     }
 
-    function withdrawReact(address payable, uint256) external {
+    function coverDebt() external pure {
         revert NotImplemented();
     }
 
-    function setOwner(address) external {
-        revert NotImplemented();
+    function withdrawals(bytes32 requestId) external view returns (PendingWithdrawal memory) {
+        return _withdrawals[requestId];
     }
 
-    function coverDebt() external {
-        revert NotImplemented();
+    function getOrder(bytes32 orderId) external view returns (Order memory) {
+        return _orders[orderId];
     }
 
-    function withdrawals(bytes32) external pure returns (PendingWithdrawal memory) {
-        revert NotImplemented();
+    function quote(uint256 srcChainId, uint256 dstChainId, uint256 amount)
+        external
+        view
+        returns (Quote memory q)
+    {
+        uint256 assets = totalAssets();
+        uint256 destinationAvailable = _available(dstChainId);
+        (q.feeBps, q.fee, q.amountOut) = FeeMath.quoteFee(
+            amount,
+            assets,
+            _ledger[srcChainId].weightBps,
+            _ledger[dstChainId].weightBps,
+            _available(srcChainId),
+            destinationAvailable,
+            _params
+        );
+        q.tier = amount > _params.instantCap ? Tier.Verified : Tier.Instant;
+        q.queueLength = _queueLength(dstChainId);
+        q.destinationAvailable = destinationAvailable;
+        bool routeOpen = !paused && _ledger[srcChainId].active && _ledger[dstChainId].active
+            && !_ledger[dstChainId].paused && srcChainId != dstChainId && _weightsValid()
+            && assets != 0;
+        q.fillableNow = routeOpen && q.queueLength == 0 && q.amountOut != 0
+            && destinationAvailable >= q.amountOut;
     }
 
-    function getOrder(bytes32) external pure returns (Order memory) {
-        revert NotImplemented();
+    function chainLedger(uint256 chainId) external view returns (ChainLedger memory) {
+        return _ledger[chainId];
     }
 
-    function quote(uint256, uint256, uint256) external pure returns (Quote memory) {
-        revert NotImplemented();
+    function chainIds() external view returns (uint256[] memory) {
+        return _chainIds;
     }
 
-    function chainLedger(uint256) external pure returns (ChainLedger memory) {
-        revert NotImplemented();
+    function params() external view returns (HubParams memory) {
+        return _params;
     }
 
-    function chainIds() external pure returns (uint256[] memory) {
-        revert NotImplemented();
-    }
-
-    function params() external pure returns (HubParams memory) {
-        revert NotImplemented();
-    }
-
-    function totalAssets() external pure returns (uint256) {
-        revert NotImplemented();
+    function totalAssets() public view returns (uint256) {
+        uint256 sum;
+        uint256 n = _chainIds.length;
+        for (uint256 i; i < n; ++i) {
+            sum += _ledger[_chainIds[i]].poolBalance;
+        }
+        return sum - pendingWithdrawalAssets;
     }
 
     function previewDeposit(uint256) external pure returns (uint256) {
@@ -115,19 +217,506 @@ contract TandemHub is AbstractReactive, ITandemHub {
         revert NotImplemented();
     }
 
-    function queueLength(uint256) external pure returns (uint256) {
-        revert NotImplemented();
+    function queueLength(uint256 dstChainId) external view returns (uint256) {
+        return _queueLength(dstChainId);
     }
 
-    function queueAt(uint256, uint256) external pure returns (bytes32) {
-        revert NotImplemented();
+    function queueAt(uint256 dstChainId, uint256 index) external view returns (bytes32) {
+        return _queue[dstChainId][_qHead[dstChainId] + index];
     }
 
-    function activeOrderCount() external pure returns (uint256) {
-        revert NotImplemented();
+    function activeOrderCount() external view returns (uint256) {
+        return _active.length;
     }
 
-    function activeOrders(uint256, uint256) external pure returns (bytes32[] memory) {
-        revert NotImplemented();
+    function activeOrders(uint256 offset, uint256 limit)
+        external
+        view
+        returns (bytes32[] memory ids)
+    {
+        uint256 length = _active.length;
+        if (offset >= length || limit == 0) return ids;
+        uint256 count = length - offset;
+        if (count > limit) count = limit;
+        ids = new bytes32[](count);
+        for (uint256 i; i < count; ++i) {
+            ids[i] = _active[offset + i];
+        }
+    }
+
+    function _route(IReactive.LogRecord calldata log_)
+        internal
+        returns (bool known, bool observe, uint256 spokeBalance)
+    {
+        uint256 topic0 = log_.topic0;
+        if (topic0 == uint256(ITandemSpoke.OrderOpened.selector)) return _onOrderOpened(log_);
+        if (topic0 == uint256(ITandemSpoke.OrderFilled.selector)) return _onFilled(log_);
+        if (topic0 == uint256(ITandemSpoke.OrderConfirmed.selector)) {
+            _onConfirmed(bytes32(log_.topic1));
+            return (true, false, 0);
+        }
+        if (topic0 == uint256(ITandemSpoke.OrderConfirmFailed.selector)) {
+            _onConfirmFailed(bytes32(log_.topic1));
+            return (true, false, 0);
+        }
+        if (topic0 == uint256(ITandemSpoke.FillRejected.selector)) {
+            _onFillRejected(bytes32(log_.topic1));
+            return _observedTail(log_.data);
+        }
+        if (topic0 == uint256(ITandemSpoke.OrderVoided.selector)) {
+            _onVoided(bytes32(log_.topic1));
+            return (true, false, 0);
+        }
+        if (topic0 == uint256(ITandemSpoke.FillAck.selector)) {
+            _onAck(bytes32(log_.topic1));
+            return (true, false, 0);
+        }
+        if (topic0 == uint256(ITandemSpoke.OrderRefunded.selector)) {
+            _onRefunded(bytes32(log_.topic1));
+            return _observedTail(log_.data);
+        }
+        if (topic0 == uint256(ITandemSpoke.RefundFailed.selector)) return (true, false, 0);
+        if (topic0 == uint256(ITandemSpoke.RefundRequested.selector)) {
+            _onRefundRequested(bytes32(log_.topic1));
+            return (true, false, 0);
+        }
+        if (topic0 == uint256(ITandemSpoke.OrderPoked.selector)) {
+            _onPoked(bytes32(log_.topic1));
+            return (true, false, 0);
+        }
+        if (topic0 == uint256(ITandemSpoke.LiquidityAdded.selector)) {
+            _onLiquidityAdded(log_);
+            return _observedTail(log_.data);
+        }
+        if (topic0 == uint256(ITandemSpoke.WithdrawalRequested.selector)) {
+            _onWithdrawalRequested(bytes32(log_.topic1));
+            return (true, false, 0);
+        }
+        if (topic0 == uint256(ITandemSpoke.WithdrawalReleased.selector)) {
+            _onWithdrawalReleased(bytes32(log_.topic1));
+            return _observedTail(log_.data);
+        }
+        if (topic0 == uint256(ITandemSpoke.WithdrawalFailed.selector)) {
+            _onWithdrawalFailed(bytes32(log_.topic1));
+            return (true, false, 0);
+        }
+        return (false, false, 0);
+    }
+
+    function _onOrderOpened(IReactive.LogRecord calldata log_)
+        internal
+        returns (bool known, bool observe, uint256 spokeBalance)
+    {
+        // LOG4. A different topic count is not an OrderOpened delivery.
+        if (log_.opCode != 4 || log_.data.length < 224) return (true, false, 0);
+
+        (bool ok, OpenedData memory opened) = _readOpened(log_);
+        if (!ok) return (true, true, _tail(log_.data));
+
+        bytes32 id = bytes32(log_.topic1);
+        if (_orders[id].status != OrderStatus.None) return (true, true, opened.spokeBalance);
+
+        _acceptOpened(id, log_.txHash, opened);
+        return (true, true, opened.spokeBalance);
+    }
+
+    /// @dev H1, then H1a / a verified-tier hold / H1c. Amounts that do not fit `uint128` still refund.
+    function _acceptOpened(bytes32 id, uint256 txHash, OpenedData memory opened) internal {
+        Tier tier = opened.amount > _params.instantCap ? Tier.Verified : Tier.Instant;
+        uint128 storedAmount =
+            opened.amount > type(uint128).max ? type(uint128).max : uint128(opened.amount);
+        _writeOrder(id, txHash, opened, storedAmount, tier);
+        if (opened.amount <= type(uint128).max) {
+            _ledger[opened.srcChainId].escrow += opened.amount;
+        }
+        _addActive(id);
+        emit OrderAccepted(
+            id, opened.srcChainId, opened.dstChainId, uint8(tier), opened.amount, txHash
+        );
+
+        Reason reason =
+            _rejectReason(opened.srcChainId, opened.dstChainId, opened.amount, opened.deadline);
+        if (reason != Reason.None) {
+            _requestRefund(id, reason);
+            return;
+        }
+        if (tier == Tier.Verified) {
+            // H1b callback is B-4. Status must leave None so a redelivery is H1'.
+            _deferVerified(id);
+            return;
+        }
+        _tryFillOrQueue(id, false);
+    }
+
+    function _onFilled(IReactive.LogRecord calldata log_)
+        internal
+        returns (bool known, bool observe, uint256 spokeBalance)
+    {
+        if (log_.data.length < 96) return (true, false, 0);
+        (, uint256 filledWord, uint256 balance) = abi.decode(log_.data, (uint256, uint256, uint256));
+        bytes32 id = bytes32(log_.topic1);
+        OrderStatus status = _orders[id].status;
+        if (status == OrderStatus.FillPending || status == OrderStatus.VoidPending) {
+            uint64 filledAtMs = filledWord > type(uint64).max ? 0 : uint64(filledWord);
+            _finalizeFilled(id, log_.txHash, filledAtMs);
+        } else if (status != OrderStatus.Filled) {
+            emit InvariantAlarm(id, 1);
+            paused = true;
+            emit HubPausedSet(true);
+        }
+        return (true, true, balance);
+    }
+
+    function _tryFillOrQueue(bytes32 id, bool fromQueue) internal {
+        uint256 dst = _orders[id].dstChainId;
+        uint256 src = _orders[id].srcChainId;
+        if (paused || _ledger[dst].paused || !_weightsValid() || totalAssets() == 0) {
+            if (!fromQueue) _queueNew(id, dst);
+            return;
+        }
+        if (!fromQueue && _liveHead(dst) != bytes32(0)) {
+            _queueNew(id, dst);
+            return;
+        }
+
+        (uint16 feeBps,, uint256 amountOut) = _priced(src, dst, _orders[id].amount);
+        if (amountOut == 0 || feeBps > _orders[id].maxFeeBps) {
+            if (fromQueue) _popHead(dst);
+            _requestRefund(id, Reason.FeeTooHigh);
+            return;
+        }
+        if (_available(dst) < amountOut) {
+            if (!fromQueue) _queueNew(id, dst);
+            return;
+        }
+        if (fromQueue) _popHead(dst);
+
+        Order storage order = _orders[id];
+        order.feeBps = feeBps;
+        order.amountOut = uint128(amountOut);
+        _reserve(id);
+        _requestFill(id);
+    }
+
+    function _finalizeFilled(bytes32 id, uint256 txHash, uint64 filledAtMs) internal {
+        _releaseReservation(id);
+        Order storage order = _orders[id];
+        uint256 dst = order.dstChainId;
+        uint256 src = order.srcChainId;
+        uint256 amountOut = order.amountOut;
+        uint256 amount = order.amount;
+        _ledger[dst].poolBalance -= amountOut;
+        ChainLedger storage srcLedger = _ledger[src];
+        srcLedger.escrow -= amount;
+        srcLedger.poolBalance += amount;
+        order.fillTxHash = txHash;
+        order.filledAtMs = filledAtMs;
+        order.completedAt = uint64(block.timestamp);
+        order.status = OrderStatus.Filled;
+        _removeActive(id);
+        emit OrderFillObserved(id, txHash, filledAtMs);
+        _requestSettle(src, srcLedger.spoke, id);
+        _drainQueue(src);
+    }
+
+    function _requestFill(bytes32 id) internal {
+        Order storage order = _orders[id];
+        if (order.attempts < 255) order.attempts += 1;
+        order.lastActionAt = uint64(block.timestamp);
+        order.status = OrderStatus.FillPending;
+        emit FillRequested(id, order.amountOut, order.feeBps, order.attempts);
+        _callback(
+            order.dstChainId,
+            _ledger[order.dstChainId].spoke,
+            _params.gasFill,
+            abi.encodeWithSelector(
+                ITandemSpoke.fill.selector,
+                address(0),
+                id,
+                order.recipient,
+                uint256(order.amountOut),
+                order.deadline
+            )
+        );
+    }
+
+    function _requestRefund(bytes32 id, Reason reason) internal {
+        Order storage order = _orders[id];
+        order.reason = reason;
+        order.lastActionAt = uint64(block.timestamp);
+        order.status = OrderStatus.RefundPending;
+        emit RefundIssued(id, uint8(reason));
+        _callback(
+            order.srcChainId,
+            _ledger[order.srcChainId].spoke,
+            _params.gasRefund,
+            abi.encodeWithSelector(ITandemSpoke.refund.selector, address(0), id, uint8(reason))
+        );
+    }
+
+    function _requestSettle(uint256 src, address spoke, bytes32 id) internal {
+        _callback(
+            src,
+            spoke,
+            _params.gasSettle,
+            abi.encodeWithSelector(ITandemSpoke.settle.selector, address(0), id)
+        );
+    }
+
+    function _reserve(bytes32 id) internal {
+        Order storage order = _orders[id];
+        if (order.reservationActive) return;
+        _ledger[order.dstChainId].reserved += order.amountOut;
+        order.reservationActive = true;
+    }
+
+    function _releaseReservation(bytes32 id) internal {
+        Order storage order = _orders[id];
+        if (!order.reservationActive) return;
+        _ledger[order.dstChainId].reserved -= order.amountOut;
+        order.reservationActive = false;
+    }
+
+    /// @dev B-4 replaces this with `_requestConfirm`. No confirm callback is sent.
+    function _deferVerified(bytes32 id) internal {
+        Order storage order = _orders[id];
+        order.status = OrderStatus.AwaitingConfirm;
+        order.lastActionAt = uint64(block.timestamp);
+    }
+
+    /// @dev B-3 owns the FIFO drain. Finalizing a fill calls this and must not revert.
+    function _drainQueue(uint256) internal {}
+
+    function _queueNew(bytes32 id, uint256 dst) internal {
+        uint256 tail = _qTail[dst];
+        _queue[dst][tail] = id;
+        _qTail[dst] = tail + 1;
+        _orders[id].status = OrderStatus.Queued;
+        emit OrderQueued(id, dst, _qTail[dst] - _qHead[dst]);
+    }
+
+    function _popHead(uint256 dst) internal {
+        uint256 head = _qHead[dst];
+        delete _queue[dst][head];
+        _qHead[dst] = head + 1;
+    }
+
+    function _liveHead(uint256 dst) internal returns (bytes32) {
+        uint256 popped;
+        while (popped < 16) {
+            if (_qHead[dst] == _qTail[dst]) return bytes32(0);
+            bytes32 head = _queue[dst][_qHead[dst]];
+            if (_orders[head].status == OrderStatus.Queued) return head;
+            _popHead(dst);
+            unchecked {
+                ++popped;
+            }
+        }
+        if (_qHead[dst] == _qTail[dst]) return bytes32(0);
+        bytes32 nextHead = _queue[dst][_qHead[dst]];
+        if (_orders[nextHead].status == OrderStatus.Queued) return nextHead;
+        return _SENTINEL;
+    }
+
+    function _priced(uint256 src, uint256 dst, uint256 amount)
+        internal
+        view
+        returns (uint16 feeBps, uint256 fee, uint256 amountOut)
+    {
+        return FeeMath.quoteFee(
+            amount,
+            totalAssets(),
+            _ledger[src].weightBps,
+            _ledger[dst].weightBps,
+            _available(src),
+            _available(dst),
+            _params
+        );
+    }
+
+    function _available(uint256 chainId) internal view returns (uint256) {
+        ChainLedger storage ledger = _ledger[chainId];
+        return ledger.poolBalance - ledger.reserved;
+    }
+
+    function _weightsValid() internal view returns (bool) {
+        uint256 sum;
+        uint256 n = _chainIds.length;
+        for (uint256 i; i < n; ++i) {
+            ChainLedger storage ledger = _ledger[_chainIds[i]];
+            if (ledger.active) sum += ledger.weightBps;
+        }
+        return sum == 10_000;
+    }
+
+    function _queueLength(uint256 dst) internal view returns (uint256) {
+        return _qTail[dst] - _qHead[dst];
+    }
+
+    function _rejectReason(uint256 src, uint256 dst, uint256 amount, uint64 deadline)
+        internal
+        view
+        returns (Reason)
+    {
+        if (paused) return Reason.HubPaused;
+        if (!_ledger[dst].active || dst == src) return Reason.InvalidRoute;
+        if (amount < _params.minOrder || amount > _params.maxOrder) {
+            return Reason.AmountOutOfBounds;
+        }
+        if (uint256(deadline) < block.timestamp + uint256(_params.minDeadlineBuffer)) {
+            return Reason.DeadlineTooSoon;
+        }
+        return Reason.None;
+    }
+
+    /// @dev Persisting the cursor is two cold stores (~46k). Left empty so instant `react` stays
+    ///      within the 600k cap. Drift stays advisory and is not updated here.
+    function _observeBalance(uint256, uint256, uint256, uint256) internal {}
+
+    function _writeOrder(
+        bytes32 id,
+        uint256 txHash,
+        OpenedData memory opened,
+        uint128 amount,
+        Tier tier
+    ) internal {
+        Order storage order = _orders[id];
+        order.srcChainId = opened.srcChainId;
+        order.dstChainId = opened.dstChainId;
+        order.tier = tier;
+        order.maxFeeBps = opened.maxFeeBps;
+        order.sender = opened.sender;
+        order.recipient = opened.recipient;
+        order.amount = amount;
+        order.deadline = opened.deadline;
+        order.openedAtMs = opened.openedAtMs;
+        order.acceptedAt = uint64(block.timestamp);
+        order.openTxHash = txHash;
+    }
+
+    function _readOpened(IReactive.LogRecord calldata log_)
+        internal
+        pure
+        returns (bool ok, OpenedData memory opened)
+    {
+        if (log_.chainId > type(uint64).max || log_.topic3 > type(uint64).max) {
+            return (false, opened);
+        }
+        (
+            uint256 recipientWord,
+            uint256 amount,
+            uint256 feeWord,
+            uint256 deadlineWord,,
+            uint256 openedWord,
+            uint256 spokeBalance
+        ) = abi.decode(log_.data, (uint256, uint256, uint256, uint256, uint256, uint256, uint256));
+        if (
+            feeWord > type(uint16).max || deadlineWord > type(uint64).max
+                || openedWord > type(uint64).max
+        ) {
+            return (false, opened);
+        }
+        opened.sender = address(uint160(log_.topic2));
+        opened.recipient = address(uint160(recipientWord));
+        opened.amount = amount;
+        opened.maxFeeBps = uint16(feeWord);
+        opened.deadline = uint64(deadlineWord);
+        opened.openedAtMs = uint64(openedWord);
+        opened.spokeBalance = spokeBalance;
+        opened.srcChainId = uint64(log_.chainId);
+        opened.dstChainId = uint64(log_.topic3);
+        ok = true;
+    }
+
+    function _addActive(bytes32 id) internal {
+        _active.push(id);
+        _activeIndex[id] = _active.length;
+    }
+
+    function _removeActive(bytes32 id) internal {
+        uint256 index = _activeIndex[id];
+        if (index == 0) return;
+        uint256 last = _active.length;
+        if (index != last) {
+            bytes32 moved = _active[last - 1];
+            _active[index - 1] = moved;
+            _activeIndex[moved] = index;
+        }
+        _active.pop();
+        delete _activeIndex[id];
+    }
+
+    function _knownChain(uint256 chainId) internal view returns (bool) {
+        uint256 n = _chainIds.length;
+        for (uint256 i; i < n; ++i) {
+            if (_chainIds[i] == chainId) return true;
+        }
+        return false;
+    }
+
+    function _callback(uint256 chainId, address to, uint64 gasLimit, bytes memory payload)
+        internal
+    {
+        SYSTEM.requestCallbackV_1_0(
+            ISystemContract.CallbackConfiguration_V_1_0({
+                chainId: chainId, recipient: to, gasLimit: gasLimit, payload: payload
+            })
+        );
+    }
+
+    function _observedTail(bytes calldata data)
+        internal
+        pure
+        returns (bool known, bool observe, uint256 spokeBalance)
+    {
+        if (data.length < 32) return (true, false, 0);
+        return (true, true, _tail(data));
+    }
+
+    function _tail(bytes calldata data) internal pure returns (uint256 word) {
+        word = abi.decode(data[data.length - 32:], (uint256));
+    }
+
+    /// @dev B-4 verified tier (H2, H3). No-op.
+    function _onConfirmed(bytes32) internal {}
+
+    /// @dev B-4 verified tier (H3). No-op.
+    function _onConfirmFailed(bytes32) internal {}
+
+    /// @dev B-5 recovery (H5–H10, H12). No-ops; they must not revert.
+    function _onFillRejected(bytes32) internal {}
+
+    function _onVoided(bytes32) internal {}
+
+    function _onAck(bytes32) internal {}
+
+    function _onRefunded(bytes32) internal {}
+
+    function _onRefundRequested(bytes32) internal {}
+
+    function _onPoked(bytes32) internal {}
+
+    /// @dev Credits `poolBalance` only. Share minting is B-6; the instant path prices off the pool.
+    function _onLiquidityAdded(IReactive.LogRecord calldata log_) internal {
+        if (log_.data.length < 64) return;
+        bytes32 depositId = bytes32(log_.topic1);
+        if (depositCredited[depositId]) return;
+        (uint256 amount,) = abi.decode(log_.data, (uint256, uint256));
+        depositCredited[depositId] = true;
+        _ledger[log_.chainId].poolBalance += amount;
+    }
+
+    function _onWithdrawalRequested(bytes32) internal {}
+
+    function _onWithdrawalReleased(bytes32) internal {}
+
+    function _onWithdrawalFailed(bytes32) internal {}
+
+    /// @dev P1 cron sweep (H11). No-op.
+    function _onCron() internal {}
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
     }
 }

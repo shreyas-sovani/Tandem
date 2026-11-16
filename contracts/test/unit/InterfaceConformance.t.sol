@@ -156,8 +156,9 @@ contract InterfaceConformanceTest is Test {
         spoke.releaseWithdrawal(address(0xCAFE), bytes32(0), address(1), 1);
 
         TandemHub hub = new TandemHub(address(this), TandemDefaults.hubParams());
-        vm.expectRevert(TandemHub.NotImplemented.selector);
         hub.quote(84532, 1301, 1e6);
+        vm.expectRevert(TandemHub.NotImplemented.selector);
+        hub.lockRegistry();
         assertEq(hub.owner(), address(this));
         assertEq(spoke.owner(), address(this));
         assertEq(spoke.minDeadlineBuffer(), 120);

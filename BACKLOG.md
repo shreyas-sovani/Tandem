@@ -780,7 +780,9 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Success:** QA-1 `InstantFlow` and the routing parts of `HubRouting` pass; worst-case `react` ≤ 600k; `react(OrderOpened)` gas measured (target ≤ 250k).
 - **Failure:** `react` reverts on a well-formed or foreign log.
 - **Docs:** `reactive-contracts.mdx`, `lib/AbstractReactive.sol`.
-- [ ] **Status:** IN PROGRESS — SA-CONTRACTS — started 2026-11-17
+- [ ] **Status:** IN PROGRESS — OWNER — 2026-11-17 — instant path is in and HubCore is green; QA-1 suites are not written yet — evidence: `HubCore` "9 passed, 0 failed"; `react(OrderOpened)` gasTotalUsed 580,289 (cap 600,000; target 250,000 missed)
+  - H1, H1′, H1a, H1c, H4, H4x, and H4y are implemented. Queue drain, verified confirm, and balance observation are not.
+  - About 254,000 of that gas is the mock `requestCallbackV_1_0`. `InterfaceConformance` now calls `quote` and expects `lockRegistry` to revert `NotImplemented`.
 
 #### B-3 · FIFO queue and drain
 - **Obj:** Withdrawal queues that settle the moment they can (track brief).
