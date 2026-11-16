@@ -1023,7 +1023,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - token ABI (tUSDC incl. `faucet`).
 - **Success:** typecheck passes; parity test passes; the schema rejects bad fixtures.
 - **Verify:** `pnpm --filter @tandem/sdk test && pnpm --filter @tandem/sdk typecheck`.
-- [x] **Status:** PASS — SA-APP — 2026-11-17 — chains, deployment schema, enum ordinals, and tUSDC ABI match the PRD — evidence: `pnpm --filter @tandem/sdk test` "10 passed"; typecheck and lint clean
+- [x] **Status:** PASS — SA-APP — 2026-11-17 — chains, deployment schema, enum ordinals, and tUSDC ABI match the PRD — evidence: `pnpm --filter @tandem/sdk test` "10 passed"; typecheck and lint clean · owner-verified 2026-11-17 0ab72dc
 
 #### E-2 · SDK helpers, timing, stats, math ports
 - **Obj:** Shared logic for bench and web, bit-exact with the contracts.
