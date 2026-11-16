@@ -706,7 +706,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** the Spoke user-function cases from PRD §15.2 pass; `bridge` gas measured (target ≤ 150k).
 - **Failure:** `orderId` mismatches the vectors; block-number timers (violates C2).
 - **Verify:** `forge test --match-path 'test/unit/Spoke*' --out out-contracts --cache-path cache-contracts`.
-- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — user functions, shared poke budget, and order ids match the vectors — evidence: `SpokeUserTest` "31 passed, 0 failed"; bridge gas 133,273 (target 150,000)
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — user functions, shared poke budget, and order ids match the vectors — evidence: `SpokeUserTest` "31 passed, 0 failed"; bridge gas 133,273 (target 150,000) · owner-verified 2026-11-17 6f34104
   - `SourceOrder` is packed into two slots so `bridge` stays under the gas target. Event field order is unchanged.
   - `InterfaceConformance` now expects `bridge` without a supported destination to revert `UnsupportedDestination`. `fill` still reverts `NotImplemented`.
 
