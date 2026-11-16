@@ -828,7 +828,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deliverables:** the listed test files. They may fail until B-2..B-6 land. Traceability goes as status bullets mapping every PRD §15.2 case and every H1..H12 row to test names (compact: `H5 → RefundFlow.test_fillRejected_pausesRouteAndRefunds`).
 - **Success:** 100 % mapped; all pass after B-6.
 - **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-QA — started 2026-11-17
 
 #### B-7 · Invariant suite and gas
 - **Obj:** Prove safety under adversarial delivery before testnet.
