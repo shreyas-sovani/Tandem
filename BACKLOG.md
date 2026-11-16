@@ -628,6 +628,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Verify:** `forge test --match-path 'test/harness/*' --out out-qa --cache-path cache-qa`.
 - **Docs:** `SystemContract.sol` (§3.1 link).
 - [x] **Status:** PASS — SA-QA — 2026-11-17 — etched system contract matches exact subscribe removal, `CallbackRequest` topic0, and an `AbstractReactive` `react` — evidence: `forge test --match-path 'test/harness/*'` "21 passed, 0 failed" · owner-verified 2026-11-17 b63f2f0
+  - `matches` treats chain id `0` and `address(0)` as exact. Live `ISubscriptionService` treats both as wildcards. C-3 must not assume the mock widens those two criteria.
 
 #### C-2 · `MockCallbackProxy`
 - **Obj:** Reproduce callback delivery, including first-argument injection and failure modes.
@@ -1133,7 +1134,7 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
 - **Success:** `pnpm --filter web build` and lint pass; all pages render in mock mode.
 - **Failure:** secrets in client code.
 - **Docs:** wagmi and Next.js current docs (Context7).
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-WEB — started 2026-11-17
 
 #### G-7 · Judge self-serve panel and in-app faucet
 - **Obj:** Judges can use Tandem with zero prior setup beyond testnet ETH.
