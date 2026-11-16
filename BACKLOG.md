@@ -627,7 +627,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** tests prove the semantics, the topic equality, and that an `AbstractReactive` contract works against it.
 - **Verify:** `forge test --match-path 'test/harness/*' --out out-qa --cache-path cache-qa`.
 - **Docs:** `SystemContract.sol` (§3.1 link).
-- [x] **Status:** PASS — SA-QA — 2026-11-17 — etched system contract matches exact subscribe removal, `CallbackRequest` topic0, and an `AbstractReactive` `react` — evidence: `forge test --match-path 'test/harness/*'` "21 passed, 0 failed"
+- [x] **Status:** PASS — SA-QA — 2026-11-17 — etched system contract matches exact subscribe removal, `CallbackRequest` topic0, and an `AbstractReactive` `react` — evidence: `forge test --match-path 'test/harness/*'` "21 passed, 0 failed" · owner-verified 2026-11-17 b63f2f0
 
 #### C-2 · `MockCallbackProxy`
 - **Obj:** Reproduce callback delivery, including first-argument injection and failure modes.
