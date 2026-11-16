@@ -663,7 +663,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
   - a self-test suite using echo contracts.
 - **Success:** each policy is demonstrably applied; deterministic for a fixed seed; SA-CONTRACTS and QA-1 confirm the API is sufficient.
 - **Failure:** production code needs changes to be testable.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-QA — started 2026-11-17
 
 #### C-4 · Test doubles: `MockToken`, `MockMsClock`
 - **Obj:** Doubles for the failure-path tests.
