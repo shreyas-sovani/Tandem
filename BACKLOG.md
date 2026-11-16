@@ -573,7 +573,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
   - the R2 probe pair compiles.
 - **Success:** `forge build` passes; `git submodule status` shows the pins.
 - **Failure:** floating versions; `via_ir` enabled without an ADR.
-- [x] **Status:** PASS — OWNER — 2026-11-17 — forge build and R2 probe pass on pinned libs — evidence: `forge test --match-contract R2ProbeTest` "1 passed, 0 failed"; forge-std v1.9.7 `77041d2`, OpenZeppelin v5.7.0 `cab19933`, reactive-lib-omni `3ade0dcf`; solc 0.8.30, `via_ir = false`
+- [x] **Status:** PASS — OWNER — 2026-11-17 — forge build and R2 probe pass on pinned libs — evidence: `forge test --match-contract R2ProbeTest` "1 passed, 0 failed"; forge-std v1.9.7 `77041d2`, OpenZeppelin v5.7.0 `cab19933`, reactive-lib-omni `3ade0dcf`; solc 0.8.30, `via_ir = false` · owner-verified 2026-11-17 f44b988
   - `IReactive.react` is `calldata`. PRD R1, R2, and §11.5.3 were corrected; a `memory` override does not compile against the pin.
 
 #### W0-3 · Shared types, interfaces, defaults, OrderLib — **interface freeze**
