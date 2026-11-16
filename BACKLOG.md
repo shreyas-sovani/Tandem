@@ -780,7 +780,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Success:** QA-1 `InstantFlow` and the routing parts of `HubRouting` pass; worst-case `react` ≤ 600k; `react(OrderOpened)` gas measured (target ≤ 250k).
 - **Failure:** `react` reverts on a well-formed or foreign log.
 - **Docs:** `reactive-contracts.mdx`, `lib/AbstractReactive.sol`.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-CONTRACTS — started 2026-11-17
 
 #### B-3 · FIFO queue and drain
 - **Obj:** Withdrawal queues that settle the moment they can (track brief).
