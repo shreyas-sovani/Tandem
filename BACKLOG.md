@@ -669,7 +669,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Deps:** W0-2.
 - **Deliverables:** `test/harness/mocks/MockToken.sol` (6 decimals, mint, switchable transfer failure in both return-false and revert modes); `test/harness/mocks/MockMsClock.sol` (settable `timestampMs()`). **Never deployed.**
 - **Success:** unit tests cover both failure modes.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-QA — 2026-11-17 — return-false and revert transfer modes leave balances unchanged; clock returns the set millisecond value — evidence: `forge test --match-path test/harness/Mocks.t.sol` "8 passed, 0 failed"
 
 ### 9.5 TK / A — tUSDC token and `TandemSpoke` (SA-CONTRACTS)
 
