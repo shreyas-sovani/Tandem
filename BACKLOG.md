@@ -557,7 +557,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
   - empty `deployments/` and `results/`; package shells for `packages/sdk`, `packages/bench`, `apps/web`.
 - **Success:** `pnpm install` and `pnpm -r typecheck` pass; `.env` is ignored; `docs/omni/` untouched.
 - **Verify:** `git check-ignore .env docs/omni/index.md`; `pnpm -r typecheck`.
-- [x] **Status:** PASS — OWNER — 2026-11-17 — monorepo typechecks; `.env` and `docs/omni/` are ignored — evidence: `pnpm -r typecheck` ok; `git check-ignore` printed both paths
+- [x] **Status:** PASS — OWNER — 2026-11-17 — monorepo typechecks; `.env` and `docs/omni/` are ignored — evidence: `pnpm -r typecheck` ok; `git check-ignore` printed both paths · owner-verified 2026-11-17 e2ad4cf
   - TypeScript pinned at 5.9.3 because `typescript-eslint@8.73.0` rejects TypeScript 7 (`>=4.8.4 <6.1.0`).
   - `docs/omni/` stays on disk. It was already in origin/main `4798cb4`; this commit only untracks it. History still contains the snapshot until a rewrite (OPS-4).
 
