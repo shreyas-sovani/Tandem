@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #d7e6e3;
+  --ink: #14262b;
+  --muted: #3c5658;
+  --card: #f4fbf9;
+  --line: #9db5b2;
+  --tide: #0b6e68;
+  --tide-ink: #f3fffd;
+  --signal: #b8431f;
+  --signal-wash: #f8e6dc;
+  --basechain: #1a4d86;
+  --unichain: #8a4b12;
+  --hub: #0b6e68;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #102226;
+    --ink: #e7f4f2;
+    --muted: #a9c4c0;
+    --card: #173238;
+    --line: #2e4c50;
+    --tide: #3dcec3;
+    --tide-ink: #06211f;
+    --signal: #ff8b62;
+    --signal-wash: #3a221b;
+    --basechain: #9ec0f5;
+    --unichain: #f0b27a;
+    --hub: #3dcec3;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-display: var(--font-syne), "Avenir Next", sans-serif;
+  --font-body: var(--font-atkinson), "Avenir Next", sans-serif;
+  --font-mono: var(--font-plex), ui-monospace, monospace;
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-tide: var(--tide);
+  --color-tide-ink: var(--tide-ink);
+  --color-signal: var(--signal);
+  --color-signal-wash: var(--signal-wash);
+  --color-basechain: var(--basechain);
+  --color-unichain: var(--unichain);
+  --color-hub: var(--hub);
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-atkinson), "Avenir Next", sans-serif;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tide);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--tide);
+  color: var(--tide-ink);
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 20;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0.5rem 0.75rem;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+.yoke-chain {
+  width: 1.25rem;
+  height: 1.5rem;
+  align-self: center;
+  background-image: radial-gradient(circle, transparent 0 4px, var(--line) 5px 6px, transparent 7px);
+  background-size: 14px 14px;
+  background-repeat: repeat-y;
+  background-position: center;
+}
+
+@media (min-width: 768px) {
+  .yoke-chain {
+    width: auto;
+    height: 1.25rem;
+    min-width: 2.5rem;
+    flex: 1 1 2.5rem;
+    background-repeat: repeat-x;
+  }
+}

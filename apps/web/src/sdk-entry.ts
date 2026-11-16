@@ -1,0 +1,19 @@
+/**
+ * Browser entry for `@tandem/sdk`.
+ * The package barrel also exports `deployments.ts`, which reads the filesystem
+ * while the module is loading. These modules do not.
+ */
+export {
+  CHAIN_BY_ID,
+  baseSepolia,
+  explorerAddress,
+  explorerTx,
+  httpTransport,
+  lasna,
+  unichainSepolia,
+} from "../../../packages/sdk/src/chains";
+
+export { tandemHubAbi } from "../../../packages/sdk/src/abi/tandemHub";
+
+export { Tier } from "../../../packages/sdk/src/types";
+export type { Quote } from "../../../packages/sdk/src/types";

@@ -4,9 +4,26 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm exec tsc -p tsconfig.json --noEmit",
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
     "lint": "pnpm exec eslint src",
     "typecheck": "pnpm exec tsc -p tsconfig.json --noEmit",
     "test": "node --test"
+  },
+  "dependencies": {
+    "@tandem/sdk": "workspace:^",
+    "@tanstack/react-query": "5.107.1",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "viem": "2.57.20",
+    "wagmi": "3.7.11"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "tailwindcss": "4.3.5"
   }
 }

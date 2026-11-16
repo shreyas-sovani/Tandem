@@ -1141,7 +1141,8 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
 - **Success:** `pnpm --filter web build` and lint pass; all pages render in mock mode.
 - **Failure:** secrets in client code.
 - **Docs:** wagmi and Next.js current docs (Context7).
-- [ ] **Status:** IN PROGRESS — SA-WEB — started 2026-11-17
+- [x] **Status:** PASS — SA-WEB — 2026-11-17 — mock shell builds and the three routes render — evidence: `pnpm --filter web build`, lint, and typecheck clean; HTTP 200 for `/`, `/pool`, `/proof` with `NEXT_PUBLIC_MOCK=1`, including hub-paused, route-paused, and rpc-error
+  - Wallet switching is limited to Base Sepolia and Unichain Sepolia. Lasna is read-only. No contract addresses are hardcoded.
 
 #### G-7 · Judge self-serve panel and in-app faucet
 - **Obj:** Judges can use Tandem with zero prior setup beyond testnet ETH.
