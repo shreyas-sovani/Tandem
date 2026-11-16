@@ -610,7 +610,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
   Plus an ABI drift check, a tracked-`.env` check, and `make ci` running the same steps locally.
 - **Success:** green run on `main`.
 - **Verify:** Actions run link; `make ci` exits 0.
-- [ ] **Status:** TODO
+- [ ] **Status:** BLOCKED — OWNER — 2026-11-17 — `make ci` exits 0 (forge test 8 passed, lint, typecheck, web build, ABI drift, no tracked `.env`). GitHub Actions has not run because these commits are not pushed — next: push `main` when asked, then record the Actions URL
 
 ### 9.4 C — Omni test harness (SA-QA)
 
