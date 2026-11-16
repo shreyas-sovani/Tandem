@@ -733,7 +733,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Deps:** A-1.
 - **Deliverables:** `setPaused`, `setBounds`, `setSupportedDst`, `setPokeCooldown`, `setMinDeadlineBuffer`, `setOwner`, `withdrawNative`, plus a fuzz test asserting the token balance is unchanged by any owner call, and pause semantics (callbacks, refunds, pokes still work while paused).
 - **Success:** tests pass.
-- [ ] **Status:** IN PROGRESS — SA-CONTRACTS — started 2026-11-17
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — owner calls do not move tUSDC, and pause still allows callbacks, refunds, and pokes — evidence: `forge test --match-path 'test/unit/Spoke*'` "63 passed, 0 failed" (SpokeAdmin 8, including fuzz at 256 runs)
 
 #### A-4 (P1) · Spoke-side LP withdrawals
 - **Obj:** LPs can exit on either chain (pairs with B-9).
