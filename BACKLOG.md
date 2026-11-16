@@ -1,0 +1,1447 @@
+# BACKLOG — Tandem (Reactive Omni Buildathon, track "Every Second Counts")
+
+| Field | Value |
+|---|---|
+| Version | **v2.0** (2026-11-16). Owner + sub-agents, in-place status tracking, hosted judge deliverable, tUSDC, minimal docs. |
+| Source of truth | `PRD.md` v1.1. This file sequences and verifies the work and records live status. It never changes product or interface decisions (§2). |
+| Hard external deadline | **2026-12-05 20:00 UTC** (DoraHacks) |
+| Internal freeze / submit | Code freeze **2026-12-04 18:00 UTC**; submission **2026-12-05 12:00 UTC** |
+| Last contract redeploy | **2026-11-30 23:59 UTC**. Evidence must come from the final deployment, and there are no redeploys during judging. |
+| Final deliverable | A **public hosted app** that judges use on their own (faucet → bridge both directions → live timeline), kept live and funded until results are announced. |
+
+**How this file is used.**
+
+- The **owner agent** reads all of it and dispatches **sub-agents** (§4).
+- Each sub-agent reads §3–§5, its own tasks in §9, and the PRD sections those tasks cite.
+- **Progress is recorded right here.** Every task and checkpoint has a `Status` line that the working agent updates to PASS or FAIL with a reason (§4.4). There are no other status or handoff documents.
+
+---
+
+## Table of contents
+
+1. [The final deliverable for judges](#1-the-final-deliverable-for-judges)
+2. [Precedence and PRD reconciliation notes](#2-precedence-and-prd-reconciliation-notes)
+3. [Documentation protocol (mandatory)](#3-documentation-protocol-mandatory)
+4. [Team, workflow, and status recording](#4-team-workflow-and-status-recording)
+5. [Paths, ownership, and frozen interfaces](#5-paths-ownership-and-frozen-interfaces)
+6. [Dependencies and parallel execution plan](#6-dependencies-and-parallel-execution-plan)
+7. [Checkpoints (with status)](#7-checkpoints-with-status)
+8. [Metrics and thresholds](#8-metrics-and-thresholds)
+9. [Task breakdown (with status)](#9-task-breakdown-with-status)
+10. [Integration contracts between components](#10-integration-contracts-between-components)
+11. [Failure handling and escalation](#11-failure-handling-and-escalation)
+12. [Final acceptance checklist](#12-final-acceptance-checklist)
+13. [Unresolved assumptions register](#13-unresolved-assumptions-register)
+14. [Appendix: commands and dispatch template](#14-appendix-commands-and-dispatch-template)
+
+---
+
+## 1. The final deliverable for judges
+
+The definition of done for the whole project is this list. Everything else exists to make it true.
+
+1. **A public URL** (Vercel; `deployments/testnet.json` → `web.url`; first link in the README). On it, a judge with a wallet holding a little testnet ETH on Base Sepolia or Unichain Sepolia can:
+   - click **"Get test tUSDC"** (in-app faucet; PRD §11.7);
+   - bridge Base Sepolia ⇄ Unichain Sepolia in either direction;
+   - watch the source tx, the Lasna hub reaction, and the destination payout appear with explorer links and a stopwatch;
+   - try a large amount to see the Verified tier;
+   - add liquidity and see shares credited.
+2. **No wallet needed** for `/proof` (measured latency, recent loops with three explorer links each, verified addresses) and `/order/<id>` (any order's full timeline read from the hub on Lasna).
+3. **Kept alive until results are announced.** Hub funded (≥ 150 lREACT at submission, alert below 20), spokes funded, ≥ 10,000 tUSDC liquidity per chain, and a scheduled health check (every 6 h) that opens a GitHub issue for HUMAN on any problem.
+4. **Supporting evidence:** judge-first `README.md` with ≥ 5 full-loop tx triples and measured latency (n ≥ 100 per direction); verified contracts; public MIT repo; video under 3 minutes.
+
+Product summary for orientation (PRD §1, §9):
+
+```
+Base Sepolia TandemSpoke ──events──▶ Lasna TandemHub (reactive: ledger · shares · fee · queue · state machine) ──callbacks──▶ Unichain Sepolia TandemSpoke
+(and the reverse). tUSDC (TandemTestUSD) on both chains. Off-chain: packages/sdk · packages/bench · apps/web (hosted).
+```
+
+---
+
+## 2. Precedence and PRD reconciliation notes
+
+**Precedence** (highest first):
+
+1. PRD §22 ADRs, for the decisions they record.
+2. PRD §11 (contract specification, incl. §11.7 tUSDC).
+3. PRD §10 (Reactive integration).
+4. PRD §12, §15, §16, §17.
+5. PRD §1–§9.
+6. This backlog.
+
+Sponsor documentation outranks the PRD **only on platform facts**. If they conflict, stop and escalate (§11).
+
+**Reconciliation notes.** These clarify wording without changing behaviour. ADR-018…ADR-023 are already recorded in PRD §22.
+
+| # | Item | Resolution |
+|---|---|---|
+| N1 | PRD §5 (A1) calls the CCTP rebalancer a "P1-gated spike" | P2 per §8.3 / ADR-009, and effectively out of scope with tUSDC (ADR-020). |
+| N2 | PRD §5 (A4) and §9.2 mention an "order hash" | Superseded by the content-bound `orderId` (§11.3). No `orderHash` exists. |
+| N3 | PRD §12.1 repo root `tandem/` | The repo root is **this workspace**. `PRD.md`, `BACKLOG.md`, `info.txt`, `reactivity_docs.md`, and `docs/omni/` stay where they are. |
+| N4 | `bench summarize` outputs | Copies **both** `summary.json` and `runs.jsonl` into `apps/web/public/results/`. |
+| N5 | Web stack versions | Current stable majors (ADR-019): Next.js 16.x, wagmi 3.x, viem 2.x (viem exports `unichainSepolia`, verified). |
+| N6 | Browser access to the RPCs | CORS verified on Lasna, Base Sepolia, and Unichain Sepolia (2026-11-16). No backend. |
+| N7 | `bench run` uses "pre-approved" wallets | F-1 adds `bench setup` (faucet claims or owner mint, approvals). |
+| N8 | §11.6 per-operation gas numbers | **Targets.** The hard gate is H-INV-6 (worst-case `react()` ≤ 600,000 gas). |
+| N9 | P1 contract features vs. immutable contracts | They ship only if included in the deployment that is final by Nov 30. Decision at CP2. |
+
+---
+
+## 3. Documentation protocol (mandatory)
+
+**Never rely on memory** for Reactive Network, Base, Circle, viem, wagmi, Next.js, Foundry, or OpenZeppelin APIs. Check the current documentation.
+
+### 3.1 Sources
+
+- **Sponsor docs:** local snapshot `docs/omni/` (from `Reactive-Network/documentation` @ `0ac3064f`). The index is `reactivity_docs.md`.
+- **Freshness, verified 2026-11-16:** the live HEADs of `documentation` (`0ac3064f`), `reactive-lib-omni` (`3ade0dcf`), `system-smart-contracts` (`72710d2b`), and `reactive-test-lib` (`2ff9b2a6`) all equal the pins.
+- **Library docs:** use the Context7 MCP (`resolve-library-id` → `query-docs`) or the official sites.
+
+| Topic | Local | Live / source |
+|---|---|---|
+| Reactive contracts, `subscribe`, `react()`, `LogRecord`, callbacks, CRON | `docs/omni/reactive-contracts.mdx`, `components/cron-table.js` | https://dev.reactive.network/reactive-contracts |
+| Callback receivers, auth modifiers, deployment order | `docs/omni/callback-contracts.mdx` | https://dev.reactive.network/callback-contracts |
+| Fees, debt, reserves, `depositTo`, `coverDebt`, gas limits | `docs/omni/economy.mdx` | https://dev.reactive.network/economy |
+| Chain ids, callback proxies | `docs/omni/origins-and-destinations.mdx`, `components/origins-destinations-testnet-omni.js` | https://dev.reactive.network/origins-and-destinations |
+| Lasna RPC, faucet | `docs/omni/reactive-mainnet.mdx` | https://dev.reactive.network/reactive-mainnet |
+| `rnk_*` RPC | `docs/omni/rnk-rpc-methods.md` | https://dev.reactive.network/rnk-rpc-methods |
+| Debugging | `docs/omni/debugging.md` | https://dev.reactive.network/debugging |
+| Library source | `docs/omni/lib/Abstract*.sol`, `I*.sol` | https://github.com/Reactive-Network/reactive-lib-omni/tree/3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8 |
+| Real system contract and proxy (harness fidelity) | — | https://github.com/Reactive-Network/system-smart-contracts/tree/72710d2b5f4e15e445da782aaef9f8bae59f4af9/src/omni |
+| Base 200 ms blocks, BaseTime `timestampMs()` | — | https://docs.base.org/upgrades/denim/200ms-blocks |
+| Circle USDC and CCTP (P1 benchmark only) | — | https://developers.circle.com/cctp/references/contract-addresses (+ `/required-block-confirmations`, `/concepts/fees`) |
+| viem / wagmi / Next.js / Vercel / Foundry / OpenZeppelin 5.x | — | viem.sh, wagmi.sh, nextjs.org/docs, vercel.com/docs, getfoundry.sh, docs.openzeppelin.com/contracts/5.x |
+
+### 3.2 Legacy or incorrect material — do not copy
+
+- `docs/omni/lib/BasicDemo*.sol` and `basic-README.md`: legacy (`vm`, `vmOnly`, `emit Callback`, `rvmIdOnly`).
+- `docs/omni/testing.md` and `reactive-test-lib`: legacy-only (wrong system address, deprecated events, wrong CRON topics). Use our harness (ADR-006).
+- The `reactive-smart-contract-demos` repo and every `/legacy/` page.
+- `economy.mdx` "Inspecting Callbacks": live records are on `0x0000000000000000000000000000000000fffFfF`, not `0x8888…` (PRD R14).
+
+### 3.3 Verification duty
+
+- When behaviour matters (addresses, gas, topics, proxy behaviour), verify it on-chain with `cast` and put the command plus its result in your status evidence.
+- If live behaviour contradicts the docs or the PRD, live wins for implementation. Tell the owner, who updates the PRD.
+- At the start of any Reactive-dependent task, run:
+
+  ```bash
+  git ls-remote https://github.com/Reactive-Network/documentation.git HEAD
+  git ls-remote https://github.com/Reactive-Network/reactive-lib-omni.git HEAD
+  ```
+
+  If either no longer matches the pinned commit above, read what changed first.
+
+---
+
+## 4. Team, workflow, and status recording
+
+### 4.1 Roles (PRD §19.1, ADR-021)
+
+| Role | Responsibility | Tasks |
+|---|---|---|
+| **OWNER** (one agent) | Orchestrates: dispatches sub-agents; owns frozen interfaces and root config; re-verifies every task; makes one commit per task; signs off checkpoints; writes `README.md`, `OPERATIONS.md`, and the video script; keeps PRD §21/§22 current | W0-*, H-2, H-3 (script), H-5, H-6, checkpoints |
+| **SA-CONTRACTS** | Spoke, hub, fee/share math, tUSDC token. May run as **two instances** at once (spoke and token vs. hub and math), because they touch disjoint files. | TK-1, A-*, B-1..B-6, B-8, B-9 |
+| **SA-QA** | Omni harness and test doubles; spec-first hub tests (written independently of SA-CONTRACTS); invariants; gas | C-*, QA-1, B-7 |
+| **SA-OPS** | Spikes, deployment scripts and deployments, verification, gas calibration, scheduled health workflow | SPK-1, SPK-3, D-* |
+| **SA-APP** | SDK and bench (incl. health command and CCTP benchmark) | SPK-2, E-*, F-* |
+| **SA-WEB** | Hosted web app, judge self-serve panel, Vercel deployment | G-* |
+| **SA-REVIEW** | Security review, conformance, reproducibility, judge dry run. **A fresh instance each time; never reviews code it wrote.** | R-* |
+| **HUMAN** (project owner) | Faucets with captchas, wallets, Telegram, GitHub/Vercel accounts, the J0 run with a real browser wallet, video recording, submission, top-ups during judging | OPS-*, H-3 (recording), H-4 |
+
+**Concurrency:** at most **4 sub-agents running at once**. The owner picks them from the current wave (§6.2), prioritising the critical path.
+
+### 4.2 Shared-workspace rules (all sub-agents)
+
+1. **One workspace, branch `main`, no worktrees.** Sub-agents **never** run state-changing git commands (`commit`, `checkout`, `reset`, `stash`, `rebase`, `pull`). Only the OWNER does.
+2. **Edit only your role's paths (§5.1)** plus **your own tasks' `Status` lines in this file.** Change a status line with an exact-match replace of that one line, plus its indented evidence bullets if any. Never rewrite, reformat, or reorder `BACKLOG.md`.
+3. **Avoid build collisions.**
+   - Foundry: use per-role output dirs, e.g. `forge test --out out-qa --cache-path cache-qa` (both patterns are git-ignored).
+   - Web dev server: SA-WEB uses port 3000; anyone else needing a dev server uses 3001+.
+4. **Dependencies:** sub-agents do not add npm packages or git submodules themselves. They request them in their report, and the OWNER adds them so the lockfile stays consistent.
+5. **Frozen interfaces (§5.2)** change only via the OWNER (an interface change request in your report; the OWNER records an ADR in PRD §22).
+6. **Never weaken someone else's tests** to make your code pass. If you think a test is wrong, report it; SA-QA and the OWNER decide.
+7. **Secrets:**
+   - Never commit `.env` or keys.
+   - Only SA-OPS and HUMAN use `DEPLOYER_PRIVATE_KEY`; only SA-APP uses `BENCH_PRIVATE_KEYS`.
+   - One writer per key at a time (no nonce collisions). The OWNER schedules key use.
+
+### 4.3 Owner loop (per task)
+
+1. **Dispatch.** Use the template in §14.2: role, task IDs, PRD sections, owned paths, verification commands.
+2. **Receive the report.** The sub-agent has updated its status line(s) and returns a short report: files changed, evidence, deviations, blockers, interface change requests.
+3. **Re-verify.** Re-run the task's Verify commands (at minimum the tests and builds; for live tasks, open the tx links).
+4. **If verification holds:**
+   - append `· owner-verified <date> <short-sha>` to the status line;
+   - commit with message `<TASK-ID>: <summary>` (Conventional-Commit prefix allowed). One commit per task (two at most), small and incremental: commit history is evidence that the project was built during the event.
+5. **If verification fails:** change the status to `FAIL` with the reason, then re-dispatch or fix.
+6. **At each checkpoint:** evaluate the exit conditions (§7), update the checkpoint status line, and run the slip protocol (§11.3) on failure.
+
+### 4.4 Status line format (the only progress record)
+
+Every task and checkpoint carries exactly one status line, initially:
+
+```
+- [ ] **Status:** TODO
+```
+
+The working agent updates it to one of:
+
+```
+- [ ] **Status:** IN PROGRESS — SA-QA — started 2026-11-17
+- [x] **Status:** PASS — SA-QA — 2026-11-18 — <one-line reason: what was proven> — evidence: <tests "142 passed, 0 failed" | tx links | URL>
+- [ ] **Status:** FAIL — SA-OPS — 2026-11-22 — <one-line reason it failed> — next: <planned action or blocker>
+- [ ] **Status:** BLOCKED — SA-WEB — <what it is waiting for (task ID / human action)>
+- [ ] **Status:** DROPPED — OWNER — <reason; ADR if scope change>
+```
+
+- **PASS** requires every Success criterion met **and** the Verify steps actually executed. "Compiles" is not PASS.
+- The OWNER appends `· owner-verified <date> <sha>` after re-verifying. A task counts as Done only once it carries both PASS and owner-verified.
+- If more detail is unavoidable (spike findings, review findings), add up to ~8 indented bullets under the status line. Nothing longer, and no separate files.
+- **Never** mark PASS to unblock others, and never delete a FAIL history line: when retrying, replace the line and keep the previous reason as `(prev FAIL: …)`.
+
+### 4.5 Execution rules for every agent
+
+1. Read your task, the PRD sections it cites, and the docs in §3 before writing code.
+2. Inspect the existing code and tests in the paths you will touch.
+3. Use engineering judgement for internals (structure, helpers, gas tricks, libraries in off-chain code, test organisation). Every externally visible behaviour must match the PRD exactly: signatures, events, storage semantics, state transitions, defaults, invariants.
+4. Run the Verify commands and observe real behaviour (tests, tx receipts, the running app).
+5. Record PASS or FAIL with the reason and evidence (§4.4). Report blockers, failed tests, and deviations instead of hiding them.
+6. Never claim completion without verification.
+
+---
+
+## 5. Paths, ownership, and frozen interfaces
+
+### 5.1 Path ownership
+
+| Path | Owner |
+|---|---|
+| Root config (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `tsconfig.base.json`, `.gitignore`, `Makefile`, `.github/workflows/ci.yml`, `scripts/abi-sync.*`), `contracts/foundry.toml`, `remappings.txt`, `lib/**` | OWNER |
+| `contracts/src/types/**`, `src/interfaces/**`, `src/libraries/OrderLib.sol`, `src/config/TandemDefaults.sol`, `test/unit/{OrderLib,InterfaceConformance}.t.sol` — **frozen after CP1** | OWNER |
+| `contracts/src/token/**`, `src/spoke/**`, `src/hub/**`, `src/libraries/{FeeMath,ShareMath}.sol`, `test/unit/{Spoke*,FeeMath,ShareMath,TandemTestUSD}.t.sol` | SA-CONTRACTS |
+| `contracts/test/harness/**` (incl. `mocks/`), `test/integration/**`, `test/invariant/**`, `test/unit/{HubRouting,HubAdmin}.t.sol` | SA-QA |
+| `contracts/test/vectors/**` | Generated by tests (W0-3, B-1) |
+| `contracts/src/spike/**`, `contracts/script/**`, `deployments/**`, `.github/workflows/health.yml` | SA-OPS |
+| `packages/sdk/**`, `packages/bench/**`, `results/**`, `apps/web/public/results/*` (written only by `bench summarize`) | SA-APP |
+| `apps/web/**` (except `public/results`) | SA-WEB |
+| `README.md`, `OPERATIONS.md`, `PRD.md` §21/§22, the non-status parts of `BACKLOG.md` | OWNER |
+| Your own tasks' status lines in `BACKLOG.md` | The task's agent |
+
+### 5.2 Frozen shared interfaces (from CP1)
+
+These change only via the OWNER and an ADR:
+
+- `TandemTypes.sol` (enums, structs, constants);
+- `ITandemSpoke.sol`, `ITandemHub.sol`, `IMsClock.sol` (every event, error, and signature);
+- `OrderLib.orderId`;
+- `TandemDefaults.sol` values;
+- callback payload signatures (PRD §10.3);
+- the `deployments/testnet.json` schema (PRD §12.2);
+- the `RunRecord` and `Summary` schemas (PRD §12.4);
+- the golden vectors in `contracts/test/vectors/*.json`;
+- the tUSDC public interface (`faucet()`, `mint`, ERC-20 + permit; PRD §11.7).
+
+---
+
+## 6. Dependencies and parallel execution plan
+
+### 6.1 Dependency table
+
+"(soft)" means the task may start but cannot finish without it.
+
+| Task | Depends on | Task | Depends on |
+|---|---|---|---|
+| OPS-1 | — | B-3 / B-4 / B-5 / B-6 | B-2 |
+| OPS-2 | — | QA-1 | W0-3, C-3 |
+| OPS-3 | — | B-7 | B-3, B-4, B-5, B-6, QA-1 |
+| OPS-4 | — | B-8 (P1) | B-5, B-7, CP2 go |
+| OPS-5 | OPS-2 (soft), D-3 (for tUSDC) | B-9 (P1) | B-6, A-4, CP2 go |
+| OPS-6 | H-4 | R-1 | B-7, A-3, TK-1 |
+| SPK-1 | OPS-1, W0-2 | R-2 | D-9, F-6 |
+| SPK-2 (P1) | OPS-2 (soft) | R-3 | D-9, F-6, G-5 |
+| SPK-3 | SPK-1 | R-4 | H-2, G-5, H-5 |
+| W0-1 | — | D-1 | A-3, B-6, TK-1 (skeleton after W0-3) |
+| W0-2 | W0-1 | D-3 | D-1, R-1, OPS-2, SPK-1 |
+| W0-3 | W0-2 | D-4 / D-5 / D-6 | D-3 |
+| W0-4 | W0-1, OPS-4 (soft) | D-9 | CP4 inputs (see task) |
+| C-1 / C-2 | W0-3 | D-10 | F-5, OPS-4 |
+| C-4 | W0-2 | E-1 | W0-3 |
+| C-3 | C-1, C-2, C-4 | E-2 | E-1, B-1, W0-3 |
+| TK-1 | W0-2 | F-1 | E-2, D-4, OPS-5 |
+| A-1 | W0-3, C-4 | F-2 / F-3 | F-1 |
+| A-2 | A-1, C-2 | F-4 (P1) | E-2, SPK-2 |
+| A-3 | A-1 | F-5 | E-2, D-4 |
+| A-4 (P1) | A-2, CP2 go | F-6 | F-1, F-2, F-3, F-5, D-6, D-9 |
+| A-5 (P1) | A-1, TK-1, CP2 go | G-1 | E-1 |
+| B-1 | W0-3 | G-2 / G-3 / G-7 | G-1, E-2 (live: D-4) |
+| B-2 | B-1, C-3, A-2 | G-4 | G-1, F-3 |
+| H-2 | F-3, F-6, D-5, G-5 | G-5 | G-2, G-3, G-4, G-7, OPS-4 |
+| H-3 | G-5, F-6 | G-6 (P1) | G-4 (+ F-4 / B-9 / A-5 as applicable) |
+| H-4 | R-4, H-3 | H-5 | OPS-4, H-2 |
+| H-6 | D-3, F-5, D-10 | — | — |
+
+### 6.2 Waves (UTC; at most 4 sub-agents at once)
+
+| Wave | Window | Candidates (critical path first) | Entry |
+|---|---|---|---|
+| 0 | Nov 16 | OWNER: W0-1 → W0-2. HUMAN: OPS-1, OPS-2, OPS-3, OPS-4. | — |
+| 1 | Nov 16–17 | OWNER: **W0-3**, W0-4. SA-OPS: SPK-1. SA-QA: C-4. SA-CONTRACTS: TK-1. | W0-2 |
+| 2 | Nov 17–19 | SA-QA: C-1, C-2 → C-3. SA-CONTRACTS: A-1 → A-2 → A-3 and B-1 (second instance). SA-APP: E-1 → E-2. SA-WEB: G-1 (mock mode). | **CP1** |
+| 3 | Nov 18–21 | SA-CONTRACTS: B-2 → B-3 → B-4 → B-5 → B-6. SA-QA: QA-1. SA-WEB: G-2, G-3, G-7 (mocks). SA-OPS: D-1 skeleton, SPK-3. | C-3 |
+| 4 | Nov 21–23 | SA-QA: B-7. SA-REVIEW: R-1. SA-OPS: D-1 final → D-3 → D-4/D-5/D-6. SA-CONTRACTS: P1 contracts if CP2 says go. SA-APP: F-1, F-5 code. | **CP2** |
+| 5 | Nov 23–27 | SA-APP: F-1, F-2, F-3, F-5. SA-WEB: G-2/G-3/G-7 live, G-4, **G-5 (Vercel)**. SA-OPS: D-10. HUMAN: J0 run (CP4). | **CP3** |
+| 6 | Nov 27 – Dec 1 | SA-OPS: D-9 (by Nov 30). SA-APP: F-6 campaign (+ P1 F-4/SPK-2). SA-WEB: G-6 (P1). SA-REVIEW: R-2, R-3. OWNER: H-6. | **CP4** |
+| 7 | Dec 1–5 | OWNER: H-2, H-3 script, H-5. SA-REVIEW: R-4. HUMAN: video recording and H-4. | **CP5** |
+| 8 | Dec 5 → results | HUMAN: OPS-6 (respond to health issues, top up). | **CP6** |
+
+### 6.3 Critical path
+
+```
+W0-1 → W0-2 → W0-3 → C-1/C-2/C-4 → C-3 → A-2 → B-2 → B-3..B-6 → B-7 → R-1 → D-3 → D-4 → F-1/G-5 → D-9 → F-6 → H-2/H-3 → R-4 → H-4 → OPS-6
+Side chains that must not lag: OPS-1 → SPK-1 (by Nov 18); OPS-2 lREACT ≥ 160 by Nov 22; G-7/G-5 hosted self-serve by Nov 27.
+```
+
+---
+
+## 7. Checkpoints (with status)
+
+A checkpoint passes only when **every** exit condition is met with evidence; the OWNER updates its status line. Attempted work does not count.
+
+### CP1 — Foundation · target 2026-11-18 12:00 UTC
+- **Exit:**
+  1. W0-1..W0-4 PASS.
+  2. Interfaces frozen: `InterfaceConformance.t.sol` green.
+  3. CI green (or `make ci` locally until the GitHub remote exists, at the latest by CP2).
+  4. **G1:** SPK-1 recorded ≥ 3 complete live loops.
+  5. OPS-1 PASS; OPS-3 questions posted.
+- **Verify:** `forge build && forge test`; `pnpm install && pnpm -r typecheck`; the SPK-1 tx links open.
+- **Fail:** if SPK-1 fails → S1 escalation (§11). If W0-3 is late, Wave 2 waits.
+- [ ] **Status:** TODO
+
+### CP2 — Core components · target 2026-11-21 23:59 UTC
+- **Exit:**
+  1. TK-1, C-1..C-4, A-1..A-3, B-1..B-6, QA-1 PASS.
+  2. Every PRD §15.2 P0 case is mapped (QA-1) and green.
+  3. B-7 PASS: invariants green at 256×50; worst-case `react()` ≤ 600k gas.
+  4. E-1 PASS; G-1 builds in mock mode; D-1 compiles.
+  5. **P1 contract go/no-go** (B-8, A-4/B-9, A-5) recorded by the OWNER as an ADR.
+- **Verify:** `forge test` (0 failed); invariant and gas commands (§14.1); `pnpm -r typecheck && pnpm --filter web build`.
+- [ ] **Status:** TODO
+
+### CP3 — Integration on live testnet · target 2026-11-23 23:59 UTC
+- **Exit:**
+  1. R-1 has no open Critical or High findings.
+  2. D-3 PASS: tUSDC, hub, and spokes deployed; `rnk_getFilters` shows both spoke filters; registry locked.
+  3. D-4, D-5, D-6 PASS.
+  4. G2-core executed live with tx triples: Instant both directions, Verified, queue → settle, refund (`attempts == 0`).
+  5. E-2 reads the live hub.
+- **Verify:** explorer links; `cast logs … InvariantAlarm` returns nothing; `pnpm --filter @tandem/sdk test`.
+- [ ] **Status:** TODO
+
+### CP4 — Functional MVP, hosted for judges · target 2026-11-27 23:59 UTC
+- **Exit:**
+  1. **G-5 PASS: the app is public on Vercel.**
+  2. **HUMAN completed J0 on the hosted URL with a fresh browser wallet:** faucet → bridge both directions → completed timelines → `/proof` and `/order/<id>` render. Status evidence: the tx links.
+  3. G-2, G-3, G-4, G-7 PASS.
+  4. F-1, F-2, F-3, F-5 PASS. **G2 complete**: void → refund and poke recovery also executed live.
+  5. `bench health` exits 0.
+- **Verify:** the J0 tx links; `pnpm bench health; echo $?`.
+- [ ] **Status:** TODO
+
+### CP5 — Testing, security, regression · target 2026-12-01 23:59 UTC
+- **Exit:**
+  1. D-9 PASS: final deployment fixed (no redeploys after Nov 30).
+  2. **G3:** F-6 PASS; `pnpm bench summarize --check` exits 0.
+  3. R-2 PASS: 0 open Critical or High; Medium findings fixed or disclosed in the README.
+  4. R-3 PASS: fresh clone reproduces; extended invariant run green; live audit clean.
+  5. D-10 PASS: scheduled health workflow running and green.
+  6. Every P1 item is PASS or DROPPED (ADR).
+- [ ] **Status:** TODO
+
+### CP6 — Demo-ready and submitted · freeze 2026-12-04 18:00, submit 2026-12-05 12:00 UTC
+- **Exit:**
+  1. H-2, H-3, H-5, H-6 PASS.
+  2. R-4 PASS (judge dry run on the hosted URL).
+  3. Hub ≥ 150 lREACT and no debt anywhere.
+  4. Repo public.
+  5. H-4 PASS (submitted).
+- [ ] **Status:** TODO
+
+### Uptime — until results are announced (C6, ADR-022)
+- **Exit:**
+  1. OPS-6 maintained: every health issue resolved within 24 h.
+  2. Hosted URL reachable.
+  3. Weekly status refresh below (date, hub balance, issues handled).
+- [ ] **Status:** TODO
+
+---
+
+## 8. Metrics and thresholds
+
+**Hard** = failing it fails the checkpoint. **Target** = report the actual value; a miss requires a one-line note in the status but does not block. Every threshold traces to its source; none is invented.
+
+| # | Metric | Threshold | Type | Source |
+|---|---|---|---|---|
+| M1 | **Judge self-serve (J0) on the hosted URL** | Fresh wallet: faucet → bridge both directions → completed timelines with 3 explorer links each; `/proof` and `/order/<id>` render without a wallet | Hard | User requirement; PRD §1, §7.0, §15.4 G4 |
+| M2 | **Uptime through judging** | URL reachable; hub and spoke debt 0; hub ≥ 20 lREACT at every health run; health issues resolved within 24 h | Hard (post-submission) | PRD C6, ADR-022 |
+| M3 | On-chain loop evidence in the README | ≥ 5 triples: Instant ×2 directions, Verified, queue-settle, refund | Hard | `info.txt`; PRD §18.3 |
+| M4 | Live P0 flow coverage (G2) | Instant ×2, Verified, queue-settle, direct refund, void → refund, poke recovery: each ≥ 1 on the final deployment | Hard | PRD §15.4 |
+| M5 | Safety | 0 invariant failures; 0 `InvariantAlarm` events on the live hub; 0 orders both paid on the destination and refunded on the source | Hard | H-INV-1, H4y, S-INV-1 |
+| M6 | Benchmark samples | Instant ≥ 100 per direction; Verified ≥ 20; queue-settle ≥ 10; refund ≥ 5 | Hard | PRD §15.4 G3 |
+| M7 | Benchmark success rate per group (timeouts count as failures) | ≥ 98 % | Hard | PRD §6.5 |
+| M8 | Instant loop, chain clock, per direction | p50 ≤ 3.5 s, p95 ≤ 6 s | Target | PRD §6.5 (other teams' live loops: 1.0–2.2 s, R15) |
+| M9 | Verified loop / queue settle | p50 ≤ 7 s / ≤ 3.5 s | Target | PRD §6.5 |
+| M10 | Worst-case `react()` gas | ≤ 600,000 | Hard | H-INV-6 (900k cap) |
+| M11 | Per-operation gas | PRD §11.6 numbers | Target | N8 |
+| M12 | Required test cases | 100 % of PRD §15.2 cases and H1..H12 rows mapped and passing | Hard | PRD §15.2, §11.5.4 |
+| M13 | Foundry test count | ≥ 100 (never padded) | Target | PRD §6.5 |
+| M14 | CI | Green on `main` at freeze; invariants 256×50 | Hard | PRD §15.5 |
+| M15 | Reproducibility | Fresh clone: `forge test`, `pnpm -r test`, web build pass; `verify-loop` works without keys | Hard | PRD §17.8 |
+| M16 | Contracts verified | Hub, both spokes, both tUSDC tokens | Hard | PRD P0-8 |
+| M17 | Messaging guardrails | 0 banned claims; every published number traceable to `results/` | Hard | PRD §6.4 |
+| M18 | Video | ≤ 2:59 | Hard | `info.txt` |
+| M19 | Submission time | ≤ 2026-12-05 12:00 UTC | Hard | PRD C5 |
+
+Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(OrderOpened)` ≤ 250k target may be tight (if missed, optimise storage packing first, then raise the target by ADR; M10 is unaffected).
+
+---
+
+## 9. Task breakdown (with status)
+
+**Field legend:** Obj · PRD (sections to read) · Owner · Deps · Deliverables · Success · Failure · Verify · Status. Priority is P0 unless marked.
+
+### 9.1 OPS — human operations
+
+#### OPS-1 · Fund the deployer for the spike
+- **Obj:** Unblock SPK-1 (G1) on Day 1.
+- **PRD:** §16.2, R20.
+- **Owner:** HUMAN (+ SA-OPS for the faucet `cast` call).
+- **Deps:** —
+- **Deliverables:** deployer EOA (key only in local `.env`) holding ≥ 2 lREACT on Lasna and ≥ 0.02 ETH on Base Sepolia. Record the address in the status.
+- **Success:** balances verified.
+- **Failure:** key committed or pasted into chat.
+- **Verify:** `cast balance $DEPLOYER --rpc-url $LASNA_RPC_URL` (≥ 2e18); same for Base Sepolia (≥ 2e16).
+- [ ] **Status:** TODO
+
+#### OPS-2 · Full funding (lREACT and ETH)
+- **Obj:** Deployment, campaign, and ≈ 4 weeks of judge use.
+- **PRD:** §16.2, §10.4, ADR-022.
+- **Owner:** HUMAN.
+- **Deps:** —
+- **Deliverables:** by **2026-11-22**:
+  - deployer ≥ 160 lREACT (≈ 1.6 SepETH via the faucet; ≤ 5 ETH per tx);
+  - ≥ 0.3 ETH on Base Sepolia and ≥ 0.2 ETH on Unichain Sepolia.
+
+  Circle USDC (≥ 40 per chain) only if F-4 (P1) is pursued. **No tUSDC collection is needed** (owner mint).
+- **Success:** balances verified.
+- **Failure:** D-3 blocked by funds.
+- **Verify:** §14.1 balance commands.
+- [ ] **Status:** TODO
+
+#### OPS-3 · Questions to the organizers and the Reactive team
+- **Obj:** Resolve eligibility and platform semantics.
+- **PRD:** §21 Q1–Q3, Q10.
+- **Owner:** HUMAN.
+- **Deps:** —
+- **Deliverables:** posted in `t.me/reactivedevs`:
+  - Q1: may a project enter multiple tracks, or a team submit multiple projects?
+  - Q2: are events missed while a contract is in debt replayed?
+  - Q3: are events delivered in per-chain order?
+  - Q10: how long does judging last?
+
+  The OWNER mirrors the answers into PRD §21.
+- **Success:** posted by CP1; answers (or "no answer") recorded by CP3.
+- **Verify:** link or screenshot in the status.
+- [ ] **Status:** TODO
+
+#### OPS-4 · GitHub and Vercel accounts; publication policy
+- **Obj:** CI and the scheduled health check need GitHub; the judge deliverable needs Vercel.
+- **PRD:** C4, §16.5.
+- **Owner:** HUMAN + OWNER.
+- **Deps:** — (before the first push).
+- **Deliverables:**
+  - a private GitHub repo with Actions enabled and notifications on for HUMAN (for health issues);
+  - a Vercel account linked to the repo;
+  - a publication decision, defaulting to:
+    - `docs/omni/` **git-ignored from the first commit** (the sponsor docs repo has no LICENSE file);
+    - `PRD.md`, `BACKLOG.md`, `info.txt`, and `reactivity_docs.md` tracked.
+- **Success:** remote exists; first push contains no `docs/omni/` or `.env`.
+- **Failure:** sponsor docs or secrets in history.
+- **Verify:** `git ls-files | grep -E '^docs/omni/|(^|/)\.env$'` prints nothing.
+- [ ] **Status:** TODO
+
+#### OPS-5 · Bench and demo wallets
+- **Obj:** Separate keys for the benchmark and the video.
+- **PRD:** §12.4, §16.1.
+- **Owner:** HUMAN + SA-APP.
+- **Deps:** OPS-2 (soft); D-3 (tUSDC exists).
+- **Deliverables:** 2–3 bench wallets and 1 browser demo wallet, each with ETH on both chains and tUSDC on both chains (faucet or owner mint). Bench keys only in `.env` (`BENCH_PRIVATE_KEYS`).
+- **Success:** balances verified.
+- **Failure:** the bench uses the deployer key.
+- [ ] **Status:** TODO
+
+#### OPS-6 · Uptime duty during judging (Dec 5 → results)
+- **Obj:** Judges can always use the app.
+- **PRD:** C6, ADR-022, `OPERATIONS.md`.
+- **Owner:** HUMAN.
+- **Deps:** H-4.
+- **Deliverables:**
+  - respond to every `health` GitHub issue within 24 h (top up via `SYSTEM.depositTo(hub)`, `proxy.depositTo(spoke)`, or `mint` + `addLiquidity`; then close the issue);
+  - check the hosted URL weekly;
+  - append a weekly line to the Uptime checkpoint status.
+- **Success:** M2 holds until results.
+- **Failure:** the app is broken for more than 24 h while unattended.
+- [ ] **Status:** TODO
+
+### 9.2 SPK — spikes (timeboxed)
+
+#### SPK-1 · Live Omni loop probe — gate G1
+- **Obj:** Prove the full loop on today's network; resolve several [U] items early.
+- **PRD:** R2, R10, R14, Q4, Q9, T1.
+- **Owner:** SA-OPS.
+- **Deps:** OPS-1, W0-2.
+- **Timebox:** 1 day.
+- **Deliverables:** `contracts/src/spike/{ProbeOrigin,ProbeReactive,ProbeCallback}.sol` plus a deploy script. Findings go as bullets under the status line:
+  1. ≥ 3 loop triples with per-leg timings;
+  2. `react()` and callback `gasUsed`;
+  3. delay from `subscribe` to first delivery (Q4);
+  4. where `CallbackPosted` / `getCallbacks` records live (Q9);
+  5. the outcome of a 100k-gas callback on the Base Sepolia proxy (revert vs. `CallbackFailure`; R10);
+  6. whether BaseTime `timestampMs()` is callable from a contract.
+- **Success:** item 1 achieved; items 2–6 answered or marked "not reached".
+- **Failure:** no callback within 30 min with funded contracts and an active filter → **S1** (§11).
+- **Verify:** explorer links; `cast logs` / `cast receipt` output.
+- **Docs:** `reactive-contracts.mdx`, `callback-contracts.mdx`, `economy.mdx`, `rnk-rpc-methods.md`, Base Denim.
+- [ ] **Status:** TODO
+
+#### SPK-2 (P1) · CCTP API discovery for the head-to-head benchmark
+- **Obj:** Pin the exact CCTP v2 testnet flow for F-4. (The P2-1 rebalancer is out of scope with tUSDC.)
+- **PRD:** T5, Q6.
+- **Owner:** SA-APP.
+- **Deps:** OPS-2 (soft; needs a little Circle USDC).
+- **Timebox:** 3 h; by 2026-11-26.
+- **Deliverables:** status bullets with doc URLs and dates (Iris sandbox base URL, message/attestation endpoint, fee endpoint, rate limits) and one manual Fast transfer Base Sepolia → Unichain Sepolia with timings.
+- **Success:** F-4 can be implemented without guessing.
+- **Failure:** unclear by Nov 26 → F-4 DROPPED; the README cites the docs (~8 s).
+- [ ] **Status:** TODO
+
+#### SPK-3 · Debt-replay and ordering probe
+- **Obj:** Replace assumptions Q2/Q3 with evidence.
+- **PRD:** R17, Q2, Q3, §14.
+- **Owner:** SA-OPS.
+- **Deps:** SPK-1.
+- **Timebox:** 3 h; by CP3.
+- **Deliverables:** status bullets answering:
+  1. Unfunded probe → emit origin events → fund it afterwards: are the missed events delivered?
+  2. 10 rapid events in one block and across blocks: delivery order on Lasna?
+
+  The OWNER updates PRD §21.
+- **Success:** both answered with tx evidence.
+- [ ] **Status:** TODO
+
+### 9.3 W0 — foundation (OWNER)
+
+#### W0-1 · Repository scaffold
+- **Obj:** A clean monorepo.
+- **PRD:** §12.1, §16.1, C4.
+- **Owner:** OWNER.
+- **Deps:** —
+- **Deliverables:**
+  - `git init` (`main`);
+  - `.gitignore`: `node_modules`, `.env*` except `.env.example`, `contracts/out*`, `contracts/cache*`, `.next`, `coverage`, `docs/omni/` (per OPS-4);
+  - pnpm workspaces (`packages/*`, `apps/*`); root scripts (`build`, `lint`, `typecheck`, `test`, `abi:sync`, `bench`);
+  - strict `tsconfig.base.json`; ESLint and Prettier; `Makefile` (`build`, `test`, `ci`);
+  - MIT `LICENSE`; `README.md` stub; `.env.example` per PRD §16.1;
+  - empty `deployments/` and `results/`; package shells for `packages/sdk`, `packages/bench`, `apps/web`.
+- **Success:** `pnpm install` and `pnpm -r typecheck` pass; `.env` is ignored; `docs/omni/` untouched.
+- **Verify:** `git check-ignore .env docs/omni/index.md`; `pnpm -r typecheck`.
+- [ ] **Status:** TODO
+
+#### W0-2 · Foundry project and pinned dependencies
+- **Obj:** A reproducible contract toolchain.
+- **PRD:** §11.1, §10.1, R2.
+- **Owner:** OWNER.
+- **Deps:** W0-1.
+- **Deliverables:**
+  - `contracts/foundry.toml`: solc 0.8.30, optimizer 200, `cancun`, `fs_permissions` as in PRD §11.1, `[invariant] runs=256 depth=50`;
+  - submodules: forge-std (pinned tag), OpenZeppelin v5.x (pinned tag, recorded in the status), reactive-lib-omni @ `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8`;
+  - `remappings.txt`;
+  - the R2 probe pair compiles.
+- **Success:** `forge build` passes; `git submodule status` shows the pins.
+- **Failure:** floating versions; `via_ir` enabled without an ADR.
+- [ ] **Status:** TODO
+
+#### W0-3 · Shared types, interfaces, defaults, OrderLib — **interface freeze**
+- **Obj:** Every cross-agent artefact is frozen, so work can run in parallel.
+- **PRD:** §10.3, §11.1–§11.5 (signatures), §11.7 (tUSDC interface), §12.2, ADR-018.
+- **Owner:** OWNER.
+- **Deps:** W0-2.
+- **Deliverables:**
+  - `TandemTypes.sol` (verbatim §11.2) and `TandemDefaults.sol`;
+  - `ITandemSpoke.sol` (all events and errors; all functions incl. P1 withdrawals);
+  - `ITandemHub.sol`, `IMsClock.sol`, `OrderLib.sol`;
+  - stub `TandemSpoke` / `TandemHub` bodies reverting `NotImplemented()`, so final ABIs exist;
+  - `OrderLib.t.sol` writing `test/vectors/orderlib.json`;
+  - `InterfaceConformance.t.sol`: asserts every event selector against the exact PRD signature string, and every callback selector against PRD §10.3;
+  - `scripts/abi-sync.mjs` generating `packages/sdk/src/abi/*.ts`.
+- **Success:** builds; conformance and vector tests pass.
+- **Failure:** any signature, field order, enum ordinal, or default differs from the PRD.
+- **Verify:** `forge test --match-contract 'InterfaceConformance|OrderLib'`; `pnpm abi:sync && git diff --exit-code packages/sdk/src/abi`.
+- [ ] **Status:** TODO
+
+#### W0-4 · Continuous integration
+- **Obj:** Every commit is verified automatically.
+- **PRD:** §15.5.
+- **Owner:** OWNER.
+- **Deps:** W0-1; OPS-4 (soft).
+- **Deliverables:** `.github/workflows/ci.yml` with two jobs:
+  - `contracts`: submodules, `forge fmt --check`, `forge build --sizes`, `forge test`;
+  - `ts`: install, lint, typecheck, test, web build.
+
+  Plus an ABI drift check, a tracked-`.env` check, and `make ci` running the same steps locally.
+- **Success:** green run on `main`.
+- **Verify:** Actions run link; `make ci` exits 0.
+- [ ] **Status:** TODO
+
+### 9.4 C — Omni test harness (SA-QA)
+
+#### C-1 · `OmniMockSystem`
+- **Obj:** A faithful stand-in for the system contract at `0x8888…`.
+- **PRD:** §15.1, R3, R4.
+- **Owner:** SA-QA.
+- **Deps:** W0-3.
+- **Deliverables:** `test/harness/OmniMockSystem.sol`, etched to `0x8888…`, with:
+  - `subscribe` / `unsubscribe` (exact-match removal);
+  - `requestCallbackV_1_0` and `requestCallback`, recording `requester = msg.sender` and emitting `CallbackRequest` (topic0 `0xef94dbc6…b133`);
+  - `debt() = 0`, `depositTo`, `receive`;
+  - helpers `matches(...)` and `takePending()`.
+- **Success:** tests prove the semantics, the topic equality, and that an `AbstractReactive` contract works against it.
+- **Verify:** `forge test --match-path 'test/harness/*' --out out-qa --cache-path cache-qa`.
+- **Docs:** `SystemContract.sol` (§3.1 link).
+- [ ] **Status:** TODO
+
+#### C-2 · `MockCallbackProxy`
+- **Obj:** Reproduce callback delivery, including first-argument injection and failure modes.
+- **PRD:** §15.1, R5, R9, X8.
+- **Owner:** SA-QA.
+- **Deps:** W0-3.
+- **Deliverables:**
+  - `deliver(cb)` overwrites payload bytes [4:36] with the requester and calls with `gasLimit − overhead` (default 130,000);
+  - `CallbackFailure` (topic0 `0xc8313f69…99db`) on failure;
+  - an `inDebt` revert without an event; an `InsufficientGas` revert;
+  - `debt`, `reserves`, `depositTo`, `receive` stubs.
+- **Success:** the injected address equals the requester even when the payload carried another address; each failure mode is tested.
+- **Docs:** `CallbackProxy.sol`, `callback-contracts.mdx`.
+- [ ] **Status:** TODO
+
+#### C-3 · `TandemHarness` — multi-chain simulator with adversarial delivery
+- **Obj:** Run full loops on a single EVM under hostile delivery.
+- **PRD:** §15.1, §15.2, H-INV-5, H-INV-6.
+- **Owner:** SA-QA.
+- **Deps:** C-1, C-2, C-4.
+- **Deliverables:** abstract base providing:
+  - fixtures: mock system, two proxies, token doubles, MockMsClock, hub (Lasna context), spokes (84532 / 1301 contexts), registration, seeding; plus a stub mode for use before the real contracts exist;
+  - `onChain()` context switching;
+  - chain-tagged log capture;
+  - `LogRecord` construction (monotonic per-chain `blockNumber`, `logIndex`, synthetic unique `txHash`, `opCode` = topic count);
+  - `pump(policy)` with **FIFO, LIFO, Shuffle(seed), Duplicate(p), Drop(predicate), Delay(n)**, applied separately to events and callbacks;
+  - `heal()` to re-deliver dropped items;
+  - a gas probe asserting ≤ 600k per `react`;
+  - helpers `userBridge`, `lpDeposit`, `requestRefund`, `poke`, `warp`, `expectOrderStatus`;
+  - a self-test suite using echo contracts.
+- **Success:** each policy is demonstrably applied; deterministic for a fixed seed; SA-CONTRACTS and QA-1 confirm the API is sufficient.
+- **Failure:** production code needs changes to be testable.
+- [ ] **Status:** TODO
+
+#### C-4 · Test doubles: `MockToken`, `MockMsClock`
+- **Obj:** Doubles for the failure-path tests.
+- **PRD:** §11.1, §11.7, X12.
+- **Owner:** SA-QA.
+- **Deps:** W0-2.
+- **Deliverables:** `test/harness/mocks/MockToken.sol` (6 decimals, mint, switchable transfer failure in both return-false and revert modes); `test/harness/mocks/MockMsClock.sol` (settable `timestampMs()`). **Never deployed.**
+- **Success:** unit tests cover both failure modes.
+- [ ] **Status:** TODO
+
+### 9.5 TK / A — tUSDC token and `TandemSpoke` (SA-CONTRACTS)
+
+#### TK-1 · `TandemTestUSD` (tUSDC)
+- **Obj:** The judge-facing asset, with a self-serve faucet.
+- **PRD:** §11.7, ADR-020, X15.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** W0-2.
+- **Deliverables:** `src/token/TandemTestUSD.sol`:
+  - OpenZeppelin `ERC20` + `ERC20Permit`; name `Tandem Test USD`, symbol `tUSDC`, 6 decimals;
+  - `faucet()` mints `FAUCET_AMOUNT` (default `100e6`) with a per-address `FAUCET_COOLDOWN` (default 1 h), reverting `FaucetCooldown(availableAt)` early, and emitting `FaucetClaimed`;
+  - owner-only `mint`;
+  - no pause, blacklist, or fee-on-transfer;
+  - `test/unit/TandemTestUSD.t.sol` covering faucet amount, cooldown (warp), mint access, permit signature flow, and decimals.
+- **Success:** tests pass; no owner path moves balances.
+- **Failure:** faucet without a cooldown; owner able to move balances.
+- **Verify:** `forge test --match-contract TandemTestUSD`.
+- [ ] **Status:** TODO
+
+#### A-1 · Spoke user functions
+- **Obj:** Escrow orders and LP deposits; emit hub-routable events.
+- **PRD:** §11.3, §11.4.1–§11.4.3, S-INV-4/5.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** W0-3, C-4.
+- **Deliverables:**
+  - constructor and storage;
+  - `bridge` with the content-bound `orderId`;
+  - `addLiquidity` (`depositId`), `reannounceDeposit`, `requestRefund`, `poke` (Open/Refunded, cooldown, `MAX_POKES` shared with `requestRefund`), `coverDebt`;
+  - `_nowMs()` with fallback;
+  - `test/unit/Spoke*.t.sol`: every precondition revert, and every emitted event decoded against the exact field order.
+- **Success:** the Spoke user-function cases from PRD §15.2 pass; `bridge` gas measured (target ≤ 150k).
+- **Failure:** `orderId` mismatches the vectors; block-number timers (violates C2).
+- **Verify:** `forge test --match-path 'test/unit/Spoke*' --out out-contracts --cache-path cache-contracts`.
+- [ ] **Status:** TODO
+
+#### A-2 · Spoke callbacks
+- **Obj:** Execute hub instructions idempotently, never reverting for business reasons.
+- **PRD:** §11.4.4, S-INV-1..3, X1, X12, ADR-015.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** A-1, C-2.
+- **Deliverables:**
+  - `fill` (exact 6 steps; `FillRejected` ⇒ Voided), `voidOrder`, `confirmOrder(address,bytes32)`, `settle` (no event), `refund` (idempotent re-emit);
+  - `_tryTransfer` via low-level call;
+  - both auth modifiers on every callback.
+- **Success:** all callback cases from PRD §15.2 pass, incl. wrong caller, wrong injected sender, `FillAck` paths, transfer failure → Voided, refund failure → Open. `fill` gas measured (target ≤ 120k).
+- **Failure:** any business-condition revert.
+- **Docs:** `callback-contracts.mdx`.
+- [ ] **Status:** TODO
+
+#### A-3 · Spoke admin
+- **Obj:** Owner controls that can never move tokens.
+- **PRD:** §11.4.5, ADR-012.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** A-1.
+- **Deliverables:** `setPaused`, `setBounds`, `setSupportedDst`, `setPokeCooldown`, `setMinDeadlineBuffer`, `setOwner`, `withdrawNative`, plus a fuzz test asserting the token balance is unchanged by any owner call, and pause semantics (callbacks, refunds, pokes still work while paused).
+- **Success:** tests pass.
+- [ ] **Status:** TODO
+
+#### A-4 (P1) · Spoke-side LP withdrawals
+- **Obj:** LPs can exit on either chain (pairs with B-9).
+- **PRD:** §11.4.3, §11.4.4.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** A-2; CP2 go.
+- **Deliverables:** `requestWithdrawal`, `pokeWithdrawal`, `releaseWithdrawal` with terminal statuses, plus tests.
+- **Success:** LpFlow withdrawal cases pass together with B-9.
+- **Failure:** deployed without B-9.
+- [ ] **Status:** TODO
+
+#### A-5 (P1) · `bridgeWithPermit`
+- **Obj:** One-transaction bridging (tUSDC supports permit, so Q8 is resolved).
+- **PRD:** P1-4, §11.7.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** A-1, TK-1; CP2 go (interface addition via OWNER/ADR).
+- **Deliverables:** the function plus a signature-based test.
+- **Success:** the test passes; a live permit bridge succeeds after deployment.
+- [ ] **Status:** TODO
+
+### 9.6 B / QA — `TandemHub`, math, conformance (SA-CONTRACTS; QA-1 and B-7 by SA-QA)
+
+PRD §11.5 is normative, including structural rules R-1..R-3 and the helper semantics. SA-CONTRACTS is the single writer of `TandemHub.sol`.
+
+#### B-1 · `FeeMath` and `ShareMath`
+- **Obj:** Deterministic pricing and LP accounting, shared with the SDK.
+- **PRD:** §11.5.5, §11.5.6, X10.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** W0-3.
+- **Deliverables:**
+  - both libraries;
+  - `FeeMath.t.sol`: the worked example exactly (24 bps, fee 240000, amountOut 99_760_000, then 5 bps), clamps, `T == 0`, `amountOut == 0`, monotonicity and bounds fuzz; writes `test/vectors/feemath.json` (≥ 50 cases);
+  - `ShareMath.t.sol`: first deposit, proportional deposits, rounding, inflation attack.
+- **Success:** tests pass; vectors written.
+- **Verify:** `forge test --match-contract 'FeeMath|ShareMath'`; `jq length contracts/test/vectors/feemath.json`.
+- [ ] **Status:** TODO
+
+#### B-2 · Hub core, routing, Instant path
+- **Obj:** Accept, validate, price, reserve, fill, finalize.
+- **PRD:** §10.2, §10.3, §11.5.1, §11.5.3, §11.5.4 rows H1/H1′/H1a/H1c/H4/H4x/H4y, the helpers they use, plus `quote`, `getOrder`, `chainLedger`, `registerSpoke`.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** B-1, C-3, A-2.
+- **Deliverables:** implementation; foreign logs ignored without reverting; routing via `ITandemSpoke.<Event>.selector`; `OrderOpened` requires `opCode == 4`; every payload starts with `address(0)`.
+- **Success:** QA-1 `InstantFlow` and the routing parts of `HubRouting` pass; worst-case `react` ≤ 600k; `react(OrderOpened)` gas measured (target ≤ 250k).
+- **Failure:** `react` reverts on a well-formed or foreign log.
+- **Docs:** `reactive-contracts.mdx`, `lib/AbstractReactive.sol`.
+- [ ] **Status:** TODO
+
+#### B-3 · FIFO queue and drain
+- **Obj:** Withdrawal queues that settle the moment they can (track brief).
+- **PRD:** §11.5.4 queue helpers, `_liveHead` / SENTINEL, `_drainQueue`, drain triggers.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** B-2.
+- **Success:** QA-1 `QueueFlow` passes (tombstones, > 16 tombstones, strict FIFO, drain bound, expired head, `Queued ⇒ attempts == 0`).
+- **Failure:** a queued order filled with `attempts > 0` or after its deadline.
+- [ ] **Status:** TODO
+
+#### B-4 · Verified tier
+- **Obj:** Explicit origin finality for large orders.
+- **PRD:** §11.5.4 H1b/H2/H3, §7.2, ADR-004.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** B-2.
+- **Success:** QA-1 `VerifiedFlow` passes.
+- **Failure:** a fill before `OrderConfirmed`.
+- [ ] **Status:** TODO
+
+#### B-5 · Refund, void, ack, poke, settle, H12 stubs
+- **Obj:** Recovery, and the safety rule H-INV-1.
+- **PRD:** §11.5.4 H5–H10c, H12, §14, ADR-003, ADR-015..017.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** B-2.
+- **Success:** QA-1 `RefundFlow` and `PokeRecovery` pass (incl. attempts saturation at 255, the H12 stub, and a late `OrderOpened` arriving after a stub).
+- **Failure:** a refund requested with `attempts > 0` without a destination-final non-fill.
+- [ ] **Status:** TODO
+
+#### B-6 · LP deposits/shares, drift observation, admin, views
+- **Obj:** The unified LP pool, operational controls, and the full read surface for the app and bench.
+- **PRD:** §11.5.5, §11.5.7, ADR-013.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** B-2.
+- **Success:** QA-1 `LpFlow` (deposit part) and `HubAdmin` pass; every view callable.
+- **Failure:** a duplicate `LiquidityAdded` credited twice; registration allowed after `lockRegistry`.
+- [ ] **Status:** TODO
+
+#### QA-1 · Hub conformance suites (spec-first, independent author)
+- **Obj:** Tests written from the PRD by someone other than the implementer.
+- **PRD:** §11.5, §14, §15.2 rows `HubRouting`, `HubAdmin`, `InstantFlow`, `VerifiedFlow`, `QueueFlow`, `RefundFlow`, `PokeRecovery`, `LpFlow`.
+- **Owner:** SA-QA.
+- **Deps:** W0-3, C-3.
+- **Deliverables:** the listed test files. They may fail until B-2..B-6 land. Traceability goes as status bullets mapping every PRD §15.2 case and every H1..H12 row to test names (compact: `H5 → RefundFlow.test_fillRejected_pausesRouteAndRefunds`).
+- **Success:** 100 % mapped; all pass after B-6.
+- **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
+- [ ] **Status:** TODO
+
+#### B-7 · Invariant suite and gas
+- **Obj:** Prove safety under adversarial delivery before testnet.
+- **PRD:** §15.2 (`TandemInvariant`, `Gas`), §11.5.8, §11.4.6, §11.6.
+- **Owner:** SA-QA.
+- **Deps:** B-3..B-6, QA-1.
+- **Deliverables:**
+  - `TandemInvariant.t.sol` and its handler, with every PRD action and invariant, including heal followed by "every order terminal";
+  - `Gas.t.sol` reporting the §11.6 operations plus a worst-case search;
+  - a gas table (measured vs. target) as status bullets.
+- **Success:** green at 256×50; worst case ≤ 600k.
+- **Failure:** invariants or actions removed to get green.
+- **Verify:** `forge test --match-path 'test/invariant/*'`; `forge test --match-path test/integration/Gas.t.sol -vv`.
+- [ ] **Status:** TODO
+
+#### B-8 (P1) · CRON100 sweep with dynamic subscription
+- **Obj:** Automatic retry and refund; subscribe only while active orders exist.
+- **PRD:** P1-1, §10.2, H11, R12.
+- **Owner:** SA-CONTRACTS.
+- **Deps:** B-5, B-7; CP2 go.
+- **Success:** tests show subscribe and unsubscribe with exact arguments on 0→1 and 1→0 active orders; invariants stay green.
+- **Failure:** the subscription stays active while idle.
+- **Docs:** `reactive-contracts.mdx` (CRON), `cron-table.js`.
+- [ ] **Status:** TODO
+
+#### B-9 (P1) · Hub-side LP withdrawals
+- **Obj:** Complete the LP lifecycle.
+- **PRD:** §11.5.5 withdrawal bullets, `adminResendWithdrawal`, H-INV-8.
+- **Owner:** SA-CONTRACTS (tests extended by SA-QA).
+- **Deps:** B-6, A-4; CP2 go.
+- **Success:** approve, deny, release, fail, and poke cases pass; `pendingWithdrawalAssets` excluded from `totalAssets`.
+- [ ] **Status:** TODO
+
+### 9.7 R — independent review (SA-REVIEW, fresh instance each time)
+
+#### R-1 · Pre-deployment security review (gate for D-3)
+- **Obj:** Catch exploitable issues before deployment; redeploys are expensive (ADR-008).
+- **PRD:** §13 (X1–X16), §11.4.6, §11.5.8, §11.7.
+- **Owner:** SA-REVIEW.
+- **Deps:** B-7, A-3, TK-1.
+- **Timebox:** 4 h.
+- **Deliverables:** findings as status bullets (`[High] TandemHub.sol:L… — scenario — fix`), covering at least:
+  - callback auth;
+  - foreign-log handling and `react` revert surfaces;
+  - reservation and escrow accounting;
+  - owner powers and the registry lock;
+  - `_tryTransfer`;
+  - reentrancy;
+  - griefing budgets and tUSDC faucet abuse;
+  - FeeMath and ShareMath edge cases.
+- **Success:** 0 open Critical or High (fixed by owners, each with a regression test; re-checked).
+- **Failure:** the reviewer authored the code under review.
+- [ ] **Status:** TODO
+
+#### R-2 · Final security, conformance, and messaging review
+- **Obj:** The final deployment equals the reviewed code, the PRD, and honest claims.
+- **PRD:** §8, §11, §13, §6.4.
+- **Owner:** SA-REVIEW.
+- **Deps:** D-9, F-6.
+- **Deliverables:** status bullets covering:
+  - verified source vs. the release commit;
+  - review of changes since R-1;
+  - P0 conformance;
+  - a banned-claims grep across the README, app, and video script ("trustless", "relayer-free", "fastest", "first", tUSDC called "USDC").
+- **Success:** 0 open Critical or High; guardrails clean.
+- [ ] **Status:** TODO
+
+#### R-3 · Regression and reproducibility
+- **Obj:** A judge can reproduce everything; nothing regressed after the final deployment.
+- **PRD:** §15, §17.8, §18.2.
+- **Owner:** SA-REVIEW.
+- **Deps:** D-9, F-6, G-5.
+- **Deliverables:** status bullets covering:
+  1. a fresh `git clone --recurse-submodules` passes `forge test`, `pnpm install && pnpm -r test`, and the web build;
+  2. an extended invariant run (higher runs and depth than CI; record the parameters);
+  3. a live audit: every orderId in `runs.jsonl` is terminal on the hub; none is Filled while its source is Refunded; 0 `InvariantAlarm` events;
+  4. `bench verify-loop` works with no keys set.
+- **Success:** all four pass.
+- [ ] **Status:** TODO
+
+#### R-4 · Judge-path dry run on the hosted URL (no prior context)
+- **Obj:** Simulate a judge holding only the README.
+- **PRD:** §7.0, §18.2, §15.4 G4.
+- **Owner:** SA-REVIEW (a new instance).
+- **Deps:** H-2, G-5, H-5.
+- **Deliverables:** status bullets covering:
+  - whether every README link resolves (link checker);
+  - whether `/proof` and every `/order/<id>` triple render on the hosted URL;
+  - whether each "For judges" criterion is answerable within 5 minutes;
+  - confusing spots.
+
+  The wallet part of J0 is covered by HUMAN at CP4 and again during CP6.
+- **Success:** every link works; every criterion is answerable; issues fixed by the OWNER and re-checked.
+- [ ] **Status:** TODO
+
+### 9.8 D — deployment and operations (SA-OPS)
+
+#### D-1 · Deployment scripts
+- **Obj:** A deterministic, ordered deployment (PRD §16.3).
+- **PRD:** §16.1, §16.3, §10.4, §11.7, ADR-013.
+- **Owner:** SA-OPS.
+- **Deps:** A-3, B-6, TK-1 (a skeleton may start after W0-3).
+- **Deliverables:**
+  - `script/Config.s.sol` (env + `TandemDefaults`);
+  - `DeployToken.s.sol` (tUSDC);
+  - `DeployHub.s.sol` (`{value: HUB_FUNDING_WEI}`);
+  - `DeploySpoke.s.sol`, `ConfigureSpoke.s.sol`, `RegisterSpokes.s.sol`;
+  - `SeedLiquidity.s.sol` (owner `mint` + `addLiquidity`, `TUSD_SEED_PER_CHAIN`);
+  - a lock-registry step;
+  - a deployments writer producing the PRD §12.2 schema;
+  - Makefile targets;
+  - a dry run against anvil forks of all three chains.
+- **Success:** the full dry run completes; the JSON validates in the SDK schema.
+- **Failure:** manual re-ordering needed; hardcoded keys.
+- **Docs:** `reactive-contracts.mdx` (Sourcify flags), `economy.mdx` (`depositTo`).
+- [ ] **Status:** TODO
+
+#### D-3 · Testnet deployment v1 (PRD §16.3 steps 1–9b)
+- **Obj:** Live Tandem on Lasna, Base Sepolia, and Unichain Sepolia.
+- **PRD:** §16.3, §10.2, Q4.
+- **Owner:** SA-OPS.
+- **Deps:** D-1, R-1, OPS-2, SPK-1.
+- **Deliverables:**
+  - in strict order: tUSDC ×2; hub (150 lREACT); spokes; spoke config; proxy `depositTo` (0.05 ETH each); `registerSpoke` ×2;
+  - **wait until `rnk_getFilters` shows both filters**;
+  - seed 10,000 tUSDC per chain; smoke 1 tUSDC each way; `lockRegistry()`;
+  - every tx link as status bullets.
+- **Success:** filters active; ledger matches the seeds; smoke triples complete; `registryLocked() == true`; no debt.
+- **Failure:** seeding before the filters are active; locking before the smoke passes.
+- [ ] **Status:** TODO
+
+#### D-4 · Deployments JSON and ABI sync
+- **Obj:** One machine-readable source of addresses.
+- **PRD:** §12.2.
+- **Owner:** SA-OPS.
+- **Deps:** D-3.
+- **Deliverables:** `deployments/testnet.json` (incl. `web.url`, added once G-5 is live); `pnpm abi:sync`.
+- **Success:** the SDK `loadDeployments()` validates; CI drift check clean.
+- [ ] **Status:** TODO
+
+#### D-5 · Contract verification
+- **Obj:** Judges can read the source.
+- **PRD:** §16.3 step 11, Q7.
+- **Owner:** SA-OPS.
+- **Deps:** D-3.
+- **Deliverables:** hub (Sourcify `--chain-id 5318007`), both spokes, and both tUSDC verified (Sourcify, or explorer verification if unsupported; record which).
+- **Success:** all five contracts show verified source.
+- **Docs:** `reactive-contracts.mdx` (Verifying).
+- [ ] **Status:** TODO
+
+#### D-6 · Callback gas calibration
+- **Obj:** Gas limits that never starve callbacks on the older testnet proxies (R10).
+- **PRD:** §10.3, R10, Q5.
+- **Owner:** SA-OPS.
+- **Deps:** D-3.
+- **Deliverables:**
+  - measured `gasUsed` per callback type per chain;
+  - live `_extraGas` and `_maxChargeGas` read;
+  - new limits ≥ 1.5 × measured + overhead, applied via `setParams`;
+  - the table as status bullets.
+- **Success:** every callback type succeeds live with the new limits.
+- [ ] **Status:** TODO
+
+#### D-9 · Final deployment decision (cutoff 2026-11-30 23:59 UTC)
+- **Obj:** All evidence references the deployment judges will use.
+- **PRD:** ADR-008, §16.3.
+- **Owner:** SA-OPS + OWNER.
+- **Deps:** CP4 inputs, P1 outcomes, R-1 fixes.
+- **Deliverables:** either v1 declared final, or a v2 full redeploy (D-3 procedure) before the cutoff; the release commit tagged; the final addresses in the status.
+- **Success:** a single final deployment; `deployments/testnet.json.gitCommit` equals the tag.
+- **Failure:** a redeploy after the cutoff without an S1 reason and a HUMAN decision.
+- [ ] **Status:** TODO
+
+#### D-10 · Scheduled health check (GitHub Actions)
+- **Obj:** Automatic alerting so judges never meet a broken app.
+- **PRD:** §16.5, ADR-022, M2.
+- **Owner:** SA-OPS.
+- **Deps:** F-5, OPS-4.
+- **Deliverables:** `.github/workflows/health.yml`:
+  - `schedule` every 6 h plus `workflow_dispatch`;
+  - runs `pnpm bench health` with public RPCs only (no secrets);
+  - on failure, opens or updates one issue labelled `health` with the failing checks; on recovery, comments and closes it.
+- **Success:** a manual dispatch with a forced-failure flag opens an issue; a normal run is green; the issue closes on recovery.
+- **Failure:** secrets required; silent failures.
+- **Verify:** Actions run links.
+- [ ] **Status:** TODO
+
+### 9.9 E — SDK (SA-APP)
+
+#### E-1 · SDK foundation
+- **Obj:** The single off-chain source of chains, ABIs, addresses, and types.
+- **PRD:** §12.3, N5, T3.
+- **Owner:** SA-APP.
+- **Deps:** W0-3.
+- **Deliverables:**
+  - `lasna` via `defineChain`; `baseSepolia` and `unichainSepolia` from viem; explorer helpers;
+  - an HTTP transport with a `User-Agent` header (Base Sepolia returns 403 otherwise);
+  - runtime schema validation of `deployments/testnet.json`;
+  - enums parity-checked against the ABI;
+  - `RunRecord` / `Summary` types;
+  - token ABI (tUSDC incl. `faucet`).
+- **Success:** typecheck passes; parity test passes; the schema rejects bad fixtures.
+- **Verify:** `pnpm --filter @tandem/sdk test && pnpm --filter @tandem/sdk typecheck`.
+- [ ] **Status:** TODO
+
+#### E-2 · SDK helpers, timing, stats, math ports
+- **Obj:** Shared logic for bench and web, bit-exact with the contracts.
+- **PRD:** §12.3, §15.3, T1, T3.
+- **Owner:** SA-APP.
+- **Deps:** E-1, B-1, W0-3.
+- **Deliverables:**
+  - `hub.ts`, `spoke.ts`, `token.ts` (faucet call, cooldown remaining, balances), `time.ts`, `stats.ts`, `fee.ts`, `orderId.ts`;
+  - `getLogs` chunking (≤ 200 blocks Base Sepolia, ≤ 1000 Unichain Sepolia; measure Lasna's limit and record it).
+- **Success:** `orderId.ts` and `fee.ts` match `contracts/test/vectors/*.json` exactly; after D-4, a live smoke script reads the ledger and a quote.
+- **Failure:** floating-point arithmetic in the fee port.
+- [ ] **Status:** TODO
+
+### 9.10 F — bench (SA-APP)
+
+#### F-1 · `bench setup` and `bench run`
+- **Obj:** Trustworthy loop records.
+- **PRD:** §12.4, §17, N7.
+- **Owner:** SA-APP.
+- **Deps:** E-2, D-4, OPS-5.
+- **Deliverables:**
+  - `setup` (faucet claims and approvals; balance report);
+  - `run` with the PRD flags: WebSocket watch with polling fallback, 120 s timeout followed by an automatic poke, direction alternation;
+  - append-only `results/runs.jsonl`;
+  - `--dry-run` against anvil.
+- **Success:** ≥ 10 successful runs per direction live; records validate; leg math unit-tested.
+- **Failure:** failed runs dropped.
+- **Verify:** `pnpm bench run --direction both --count 20 --amount 1000000 --tier instant`.
+- [ ] **Status:** TODO
+
+#### F-2 · `queue-demo` and `refund-demo` (incl. `--with-void`)
+- **Obj:** Evidence for queue-settle, direct refund, and void → refund.
+- **PRD:** §12.4, §15.4 G2, SPK-1 finding 5.
+- **Owner:** SA-APP.
+- **Deps:** F-1. `--with-void` uses the deployer key, scheduled with SA-OPS by the OWNER.
+- **Deliverables:** both commands; `--with-void` restores params in a `finally` block and records both `setParams` txs.
+- **Success:** ≥ 1 live record of each flow before CP4; `params()` identical before and after.
+- [ ] **Status:** TODO
+
+#### F-3 · `summarize`, `--check`, `verify-loop`
+- **Obj:** Judge-ready evidence.
+- **PRD:** §12.4, §17, N4.
+- **Owner:** SA-APP.
+- **Deps:** F-1.
+- **Deliverables:**
+  - `summarize` writes `results/summary.json` and copies both files into `apps/web/public/results/`;
+  - `--check` exits non-zero if any M6/M7 threshold is unmet;
+  - `verify-loop <id> [--markdown]` works **without keys** and emits README-ready rows.
+- **Success:** correct on pass and fail fixtures and on 5 live orders.
+- **Verify:** `pnpm bench summarize --check; echo $?`; `env -u BENCH_PRIVATE_KEYS -u DEPLOYER_PRIVATE_KEY pnpm bench verify-loop <id>`.
+- [ ] **Status:** TODO
+
+#### F-4 (P1) · `bench cctp`
+- **Obj:** A measured head-to-head with CCTP v2 Fast on the same route.
+- **PRD:** P1-3, §17.7.
+- **Owner:** SA-APP.
+- **Deps:** E-2, SPK-2.
+- **Deliverables:** `cctp-fast` records in `results/cctp-runs.jsonl`, included in the summary.
+- **Success:** ≥ 20 runs per direction with the same wallets and clocks.
+- **Failure:** comparison numbers not produced by this command.
+- [ ] **Status:** TODO
+
+#### F-5 · `bench health`
+- **Obj:** Detect funding, debt, drift, and URL problems.
+- **PRD:** §12.4 (`health`), §10.4, Q5, Q9.
+- **Owner:** SA-APP.
+- **Deps:** E-2, D-4.
+- **Deliverables:** checks for:
+  - hub balance, debt, and reserves;
+  - per spoke: proxy debt, reserves, native balance, token balance vs. `poolBalance + escrow`;
+  - live `_extraGas` / `_maxChargeGas` vs. the D-6 values;
+  - hosted URL reachable;
+  - support for both `CallbackPosted` locations.
+
+  Exits non-zero on any debt, hub < 20 lREACT, negative drift, or an unreachable URL. Includes a `--force-fail` flag for testing D-10.
+- **Success:** correct exit codes on healthy and unhealthy fixtures; a live run exits 0.
+- [ ] **Status:** TODO
+
+#### F-6 · Benchmark campaign — gate G3
+- **Obj:** The headline latency evidence.
+- **PRD:** §15.4 G3, §17, §6.5.
+- **Owner:** SA-APP.
+- **Deps:** F-1, F-2, F-3, F-5, D-6, D-9.
+- **Deliverables:**
+  - a campaign on **≥ 2 separate days** on the final deployment: Instant ≥ 100 per direction, Verified ≥ 20, queue-settle ≥ 10, refund ≥ 5 (+ CCTP if F-4 is done);
+  - `results/` ready for the OWNER to commit;
+  - `bench health` green afterwards;
+  - counts, success rates, and anomalies as status bullets.
+- **Success:** `pnpm bench summarize --check` exits 0.
+- **Failure:** reruns used to hide failures; a non-final deployment.
+- [ ] **Status:** TODO
+
+### 9.11 G — hosted web app (SA-WEB)
+
+Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
+
+#### G-1 · Web scaffold
+- **Obj:** The app shell.
+- **PRD:** §12.5.
+- **Owner:** SA-WEB.
+- **Deps:** E-1.
+- **Deliverables:**
+  - `apps/web` with SDK chains and an injected connector; network switching;
+  - layout and navigation (Bridge, Pool, Proof);
+  - global states: no wallet, wrong network, RPC error with backoff, hub paused, route paused;
+  - a **mock mode** (`NEXT_PUBLIC_MOCK=1`) that works before D-4.
+- **Success:** `pnpm --filter web build` and lint pass; all pages render in mock mode.
+- **Failure:** secrets in client code.
+- **Docs:** wagmi and Next.js current docs (Context7).
+- [ ] **Status:** TODO
+
+#### G-7 · Judge self-serve panel and in-app faucet
+- **Obj:** Judges can use Tandem with zero prior setup beyond testnet ETH.
+- **PRD:** §7.0 (J0), §12.5 (judge self-serve elements), §11.7.
+- **Owner:** SA-WEB.
+- **Deps:** G-1, E-2 (live: D-4).
+- **Deliverables:**
+  - a "Try it in 3 steps" panel on `/`: (1) connect a wallet, with links to Base Sepolia and Unichain Sepolia ETH faucets; (2) **"Get test tUSDC"**, calling `faucet()` on the selected chain and showing the cooldown remaining after `FaucetCooldown`; (3) bridge;
+  - tUSDC balances on both chains;
+  - a "no wallet? see Proof" link;
+  - a clear error when the wallet has no ETH.
+- **Success:** a live faucet claim updates the balance within one refresh; a cooldown revert renders as remaining time, not a raw error.
+- [ ] **Status:** TODO
+
+#### G-2 · Bridge page and live timeline
+- **Obj:** The core journeys J1–J5.
+- **PRD:** §7.1–§7.5, §12.5 `/`.
+- **Owner:** SA-WEB.
+- **Deps:** G-1, E-2 (live: D-4).
+- **Deliverables:**
+  - inputs: direction, amount, recipient, deadline, max fee;
+  - live quote (3 s refresh), tier badge, fillable/queue position, ETA from `summary.json` p50;
+  - Approve → Bridge;
+  - Timeline with stopwatch and per-step explorer links;
+  - queued, refund (after the deadline), and stuck > 30 s (Poke) states.
+- **Success:** live bridges in both directions complete in the UI; the timeline matches `verify-loop` for the same order within one block interval per chain.
+- **Failure:** "filled" shown before the destination `OrderFilled` is observed; buttons offered that would revert.
+- [ ] **Status:** TODO
+
+#### G-3 · Pool page and LP deposit
+- **Obj:** Make "liquidity moves to where it's needed" visible.
+- **PRD:** §12.5 `/pool`, §11.5.5, §11.5.6.
+- **Owner:** SA-WEB.
+- **Deps:** G-1, E-2 (live: D-4).
+- **Deliverables:** per-chain bars (pool, reserved, escrow, target); totals; share price; fee curve from `fee.ts` for both directions; LP panel (shares, value, Add liquidity); Withdraw shown only if B-9/A-4 are deployed.
+- **Success:** values equal `cast call` outputs; the fee curve at the current state equals `hub.quote`; a live deposit updates shares.
+- [ ] **Status:** TODO
+
+#### G-4 · Proof and order pages
+- **Obj:** In-app evidence that needs no wallet.
+- **PRD:** §12.5 `/proof`, `/order/[orderId]`.
+- **Owner:** SA-WEB.
+- **Deps:** G-1, F-3.
+- **Deliverables:**
+  - `/proof`: summary table, histogram, per-leg bars, latest-20 loops with 3 explorer links each, verified addresses, caveats (all from `public/results/*` and the deployments JSON);
+  - `/order/[id]`: hub `getOrder`, `findHubTxs`, spoke receipts.
+- **Success:** renders the committed results; `/order/<id>` works for every README triple.
+- [ ] **Status:** TODO
+
+#### G-5 · Public deployment on Vercel (P0)
+- **Obj:** The judge deliverable is live.
+- **PRD:** P0-7, §16.5, ADR-022.
+- **Owner:** SA-WEB (HUMAN for account access).
+- **Deps:** G-2, G-3, G-4, G-7, OPS-4.
+- **Deliverables:**
+  - Vercel project for `apps/web` (production from `main`; `NEXT_PUBLIC_*` env only);
+  - URL recorded in the status (the OWNER adds it to the README; SA-OPS adds it to `deployments/testnet.json` → `web.url`);
+  - a scripted no-wallet smoke test (e.g., Playwright) against the hosted URL: `/` loads with a live quote, `/proof` renders, one `/order/<id>` renders.
+- **Success:** the smoke test passes on the hosted URL; the hub address shown equals `deployments/testnet.json`; HUMAN's J0 run (CP4) succeeds.
+- **Failure:** the hosted site points to stale deployments or results.
+- [ ] **Status:** TODO
+
+#### G-6 (P1) · Proof extensions and P1 UI
+- **Obj:** Show the "why Omni" model and the CCTP comparison; expose P1 contract features if deployed.
+- **PRD:** P1-5, §17.6, §17.7.
+- **Owner:** SA-WEB.
+- **Deps:** G-4 (+ F-4 / B-9 / A-5).
+- **Deliverables:** a **modelled** "why Omni" chart, clearly labelled; a CCTP chart from measured data only; Withdraw UI; permit flow.
+- **Success:** each chart cites its data source.
+- **Failure:** a model presented as a measurement.
+- [ ] **Status:** TODO
+
+### 9.12 H — README, operations, video, submission (OWNER, HUMAN)
+
+#### H-2 · Judge-first `README.md`
+- **Obj:** The single product document for judges.
+- **PRD:** §18.2, §13.1, §17.
+- **Owner:** OWNER.
+- **Deps:** F-3, F-6, D-5, G-5.
+- **Deliverables:** README per PRD §18.2:
+  - **live URL first**, then the 3-step "Try it yourself" guide and the "For judges" table;
+  - ≥ 5 triples from `verify-loop --markdown`;
+  - measured latency plus how it is measured;
+  - how it works; trust model and limitations (with the registry-lock tx); verified addresses;
+  - run-it-yourself; credits.
+- **Success:** R-4 passes; every number comes from `results/`.
+- **Failure:** hand-typed numbers or links.
+- [ ] **Status:** TODO
+
+#### H-6 · `OPERATIONS.md` (one page)
+- **Obj:** HUMAN can keep the app alive through judging.
+- **PRD:** §14, §16.4, §16.5.
+- **Owner:** OWNER (commands from SA-OPS).
+- **Deps:** D-3, F-5, D-10.
+- **Deliverables:** health check; what to do when a `health` issue opens; top-up commands (hub, spokes); add tUSDC liquidity; pause/unpause; poke and admin resend; the redeploy rule.
+- **Success:** each command was executed at least once on testnet.
+- [ ] **Status:** TODO
+
+#### H-3 · Demo video (≤ 2:59)
+- **Obj:** Submission requirement and first impression.
+- **PRD:** §18.1.
+- **Owner:** OWNER (script and shot list); HUMAN (recording and upload).
+- **Deps:** G-5, F-6.
+- **Deliverables:** a script following PRD §18.1, including the faucet → bridge on the hosted URL and "try it yourself at <URL>"; the unlisted upload link in the status.
+- **Success:** ≤ 2:59; every number on screen matches `summary.json`.
+- [ ] **Status:** TODO
+
+#### H-5 · Public-release hygiene
+- **Obj:** Safe and legal to publish.
+- **PRD:** C4.
+- **Owner:** OWNER + HUMAN.
+- **Deps:** OPS-4, H-2.
+- **Deliverables:**
+  - MIT `LICENSE`;
+  - no secrets in history (`git log -p | grep -E 'PRIVATE_KEY=0x[0-9a-fA-F]{64}'` returns nothing);
+  - `docs/omni/` untracked per OPS-4;
+  - attributions for submodules;
+  - repo switched to public; description and topics set.
+- **Success:** a logged-out browser can open the repo; checks clean.
+- [ ] **Status:** TODO
+
+#### H-4 · DoraHacks submission
+- **Obj:** Submit with every required field.
+- **PRD:** §18.3, `info.txt`.
+- **Owner:** HUMAN.
+- **Deps:** R-4, H-3.
+- **Deliverables:** submission for **Every Second Counts** with:
+  - **the live app URL**;
+  - the public repo;
+  - addresses (hub, spokes, tUSDC);
+  - ≥ 5 triples;
+  - the video link.
+
+  Confirmation noted in the status.
+- **Success:** submitted by 2026-12-05 12:00 UTC.
+- [ ] **Status:** TODO
+
+### 9.13 P2 — stretch (not before CP5; only if the date is ≤ Dec 1)
+
+| ID | Item | Note |
+|---|---|---|
+| P2-1 | CCTP rebalancer | Out of scope with tUSDC (ADR-020) |
+| P2-2 | Guardian escape hatch | Contract change ⇒ redeploy before the cutoff |
+| P2-3 | Third chain (Ethereum Sepolia) | Registry locked ⇒ redeploy before the cutoff |
+| P2-4 | ERC-7683-shaped order interface | Re-read the draft spec; contract change |
+| P2-5 | Rolling-window caps | Contract change |
+
+- [ ] **Status (P2 decision at CP5):** TODO
+
+---
+
+## 10. Integration contracts between components
+
+- **Hub ↔ spoke:** only events (§11.4.2) and payloads (§10.3), both frozen. `InterfaceConformance.t.sol` stays green. Neither side assumes delivery order; the harness policies prove it.
+- **Contracts → SDK, bench, web:**
+  - ABIs only via `pnpm abi:sync` (CI drift check);
+  - golden vectors in `contracts/test/vectors/*.json` (changes need an ADR);
+  - addresses only from `deployments/testnet.json` through `loadDeployments()`. Hardcoded app addresses are a defect, except the platform constants in the SDK.
+- **Bench → web and README:** `results/*` is written only by the bench; `summarize` copies both files into `apps/web/public/results/`; README numbers and triples come from `summary.json` and `verify-loop --markdown`.
+- **Ops → everyone:** after any deployment, SA-OPS updates `deployments/testnet.json` and runs `pnpm abi:sync`. The OWNER commits and notes the deployment version in the D-3 or D-9 status.
+- **Web ↔ hosting:** production deploys from `main`. Any change to deployments or results requires a fresh Vercel deploy plus the G-5 smoke test.
+
+---
+
+## 11. Failure handling and escalation
+
+### 11.1 Severity
+
+| Severity | Definition | Response |
+|---|---|---|
+| **S1** | Critical-path or safety threat, or a false platform assumption (SPK-1 cannot loop; live proxy contradicts R9/R10; `InvariantAlarm` on the live hub; app down during judging) | Report to the OWNER immediately. The OWNER informs HUMAN the same hour; HUMAN contacts Reactive support if the platform is at fault. |
+| **S2** | Blocks one task or checkpoint (failing tests, CI red, RPC limits, funding) | FAIL or BLOCKED status within 2 h; the OWNER re-plans |
+| **S3** | Quality issue that blocks nothing | Note it in the status |
+
+### 11.2 Pre-approved fallbacks
+
+| Situation | Timebox | Fallback |
+|---|---|---|
+| Sourcify unsupported for 84532/1301 | 2 h | Explorer verification |
+| Public WebSocket RPC unreliable | 2 h | HTTP polling, with the lag disclosed in caveats |
+| Lasna or testnet outage | 4 h | Pause the campaign; retry the next day; keep the dates in the status |
+| Callback gas starvation | — | Recalibrate via `setParams` (no redeploy) |
+| CCTP API unclear (SPK-2) | Nov 26 | F-4 DROPPED; the README cites docs (~8 s) |
+| Bug found before the cutoff | Nov 30 | Fix → focused re-review → full redeploy → re-run smoke and campaign |
+| Bug found after the cutoff or during judging | — | Parameter mitigation (pause a route, adjust caps) plus disclosure. A redeploy only for S1 safety issues, by HUMAN decision; the README is then updated with the new addresses. |
+| Vercel blocked | 4 h | Another static host (e.g., Netlify or GitHub Pages via static export), same smoke test. The hosted judge deliverable is not optional. |
+| `react(OrderOpened)` gas target missed | 4 h of optimisation | ADR raises the target; M10 unchanged |
+| Spec ambiguity | 4 h | The OWNER decides and records an ADR |
+
+### 11.3 Checkpoint slip protocol
+
+When a checkpoint fails, the OWNER sets its status to FAIL with the root cause, a new date, and the scope cuts, in this order:
+
+1. P2 items (already excluded);
+2. P1 items;
+3. polish (G-6, extra charts).
+
+**P0 is never cut.** The hosted judge deliverable (G-5, G-7) is P0. HUMAN approves. The CP6 freeze and submission dates do not move.
+
+### 11.4 Honesty rules
+
+- Never mark PASS to unblock others.
+- Never edit `results/` by hand.
+- Never discard failed benchmark runs.
+- Never publish a number the bench did not produce.
+- Never delete a FAIL reason when retrying (keep it as `(prev FAIL: …)`).
+
+---
+
+## 12. Final acceptance checklist
+
+The OWNER ticks each item **with an evidence link** at CP6.
+
+**Judge deliverable**
+- [ ] Hosted URL live; the README's first link points to it; `deployments/testnet.json.web.url` matches.
+- [ ] HUMAN completed J0 on the hosted URL with a fresh wallet: faucet → bridge both directions → completed timelines (tx links recorded).
+- [ ] `/proof` and `/order/<id>` render without a wallet for every README triple.
+- [ ] Hub ≥ 150 lREACT, no debt; spokes funded, no debt; ≥ 10,000 tUSDC liquidity per chain.
+- [ ] The scheduled health workflow is green, and a forced-fail test opened and closed an issue.
+
+**Contracts and evidence**
+- [ ] Final deployment declared (D-9); hub, spokes, and tUSDC verified; registry locked (tx in the README).
+- [ ] G2: all P0 flows executed live on the final deployment.
+- [ ] G3: `pnpm bench summarize --check` exits 0; `results/` committed.
+- [ ] 0 `InvariantAlarm` events; R-3 live audit clean.
+
+**Quality**
+- [ ] CI green on the release commit; invariants 256×50 green.
+- [ ] R-1 and R-2: 0 open Critical or High.
+- [ ] R-3 reproducibility passes; QA-1 traceability 100 %.
+
+**Docs and submission**
+- [ ] README per PRD §18.2; R-4 passed; guardrails clean.
+- [ ] `OPERATIONS.md` present and exercised.
+- [ ] Video ≤ 2:59, linked.
+- [ ] Repo public, MIT licensed, no secrets.
+- [ ] DoraHacks submitted (live URL, repo, addresses, triples, video) by 2026-12-05 12:00 UTC.
+
+---
+
+## 13. Unresolved assumptions register
+
+| ID | Unknown | Resolved by | Default |
+|---|---|---|---|
+| Q1 | Multi-track or multi-project eligibility | OPS-3 | Every Second Counts only |
+| Q2 | Missed events replayed after a debt is cleared? | SPK-3, OPS-3 | Assume dropped; recovery via poke, H12, `reannounceDeposit`, CRON |
+| Q3 | Per-chain delivery order | SPK-3, OPS-3 | Assume none (harness tests reordering) |
+| Q4 | Subscription activation delay | SPK-1, D-3 | Wait for `rnk_getFilters` + 60 s |
+| Q5 | Testnet proxy upgrades | F-5 / D-10 monitoring | Recalibrate (D-6) |
+| Q6 | Circle Iris v2 sandbox API | SPK-2 | F-4 dropped; cite docs |
+| Q7 | Sourcify for 84532/1301 | D-5 | Explorer verification |
+| Q9 | `CallbackPosted` location | SPK-1, F-5 | Support both addresses |
+| Q10 | Judging duration | OPS-3 | ≈ 4 weeks of funding |
+| R10 | 100k-gas callback behaviour on the old proxies | SPK-1 | `--with-void` accepts either revert or `CallbackFailure` |
+| U1 | Lasna `eth_getLogs` range limit | E-2 | Small recent ranges; document the measured limit |
+| U2 | Sponsor docs license (none found) | OPS-4 | Keep `docs/omni/` out of the public repo |
+| U3 | `react(OrderOpened)` ≤ 250k feasible? | B-2, B-7 | ADR to raise the target |
+| — | Resolved: Q8 permit (tUSDC has permit); viem `unichainSepolia`; browser CORS; sponsor sources unchanged | — | — |
+
+---
+
+## 14. Appendix: commands and dispatch template
+
+### 14.1 Common commands
+
+```bash
+# contracts (use a per-role out/cache when running in parallel)
+cd contracts && forge build && forge test --out out-$ROLE --cache-path cache-$ROLE
+forge test --match-path 'test/invariant/*'
+forge test --match-path test/integration/Gas.t.sol -vv
+forge fmt --check
+
+# TS
+pnpm install && pnpm -r typecheck && pnpm -r lint && pnpm -r test
+pnpm abi:sync && git diff --exit-code packages/sdk/src/abi
+pnpm --filter web build
+
+# balances / health
+cast balance $ADDR --rpc-url $LASNA_RPC_URL
+cast balance $ADDR --rpc-url $BASE_SEPOLIA_RPC_URL
+cast balance $ADDR --rpc-url $UNICHAIN_SEPOLIA_RPC_URL
+cast call 0x8888888888888888888888888888888888888888 "debt(address)(uint256)" $HUB --rpc-url $LASNA_RPC_URL
+cast call $BASE_SEPOLIA_CALLBACK_PROXY "debt(address)(uint256)" $BASE_SPOKE --rpc-url $BASE_SEPOLIA_RPC_URL
+pnpm bench health; echo "exit=$?"
+
+# top-ups (also in OPERATIONS.md)
+cast send 0x8888888888888888888888888888888888888888 "depositTo(address)" $HUB --value 10ether --rpc-url $LASNA_RPC_URL --private-key $DEPLOYER_PRIVATE_KEY
+cast send $BASE_SEPOLIA_CALLBACK_PROXY "depositTo(address)" $BASE_SPOKE --value 0.02ether --rpc-url $BASE_SEPOLIA_RPC_URL --private-key $DEPLOYER_PRIVATE_KEY
+
+# subscriptions / callbacks / safety
+curl -s -X POST $LASNA_RPC_URL -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","method":"rnk_getFilters","params":[],"id":1}'
+cast call 0x0000000000000000000000000000000000fffFfF "getCallbacks(uint256)((uint256,address,uint256,uint256,uint256,bytes)[])" $(cast to-dec $REACTIVE_TX) --rpc-url $LASNA_RPC_URL
+cast logs --address $HUB "InvariantAlarm(bytes32,uint8)" --from-block $HUB_DEPLOY_BLOCK --rpc-url $LASNA_RPC_URL
+
+# lREACT faucet (1 ETH -> 100 lREACT; never > 5 ETH per tx)
+cast send 0x2afaFD298b23b62760711756088F75B7409f5967 "request(address)" $ADDR --value 0.5ether --rpc-url $BASE_SEPOLIA_RPC_URL --private-key $DEPLOYER_PRIVATE_KEY
+
+# bench
+pnpm bench setup
+pnpm bench run --direction both --count 20 --amount 1000000 --tier instant
+pnpm bench summarize --check; echo "exit=$?"
+pnpm bench verify-loop <orderId> --markdown
+```
+
+Explorers: Lasna https://lasna.reactscan.net · Base Sepolia https://sepolia.basescan.org · Unichain Sepolia https://sepolia.uniscan.xyz
+
+### 14.2 Sub-agent dispatch template (used by the OWNER)
+
+```text
+You are <ROLE> on the Tandem project (workspace: /Users/shreyas/Desktop/Reactive_Omni_Buildathon).
+Tasks: <IDs> (BACKLOG.md §9). Read BACKLOG.md §3–§5 and your task blocks, then PRD sections: <list>.
+Sponsor docs: <files from BACKLOG §3.1>; run the §3.3 staleness check first if Reactive-dependent.
+You may edit ONLY: <paths from §5.1> and the Status lines of your tasks in BACKLOG.md (exact-line replace; never reformat).
+Do NOT run git state-changing commands, add dependencies, or edit frozen interfaces (§5.2) — request them in your report.
+Use forge --out out-<role> --cache-path cache-<role> when running Foundry.
+Done means: Success criteria met AND Verify commands executed. Then set your Status line to PASS (or FAIL/BLOCKED) with a one-line reason and evidence (§4.4).
+Final message to the owner: files changed; verification evidence; deviations; blockers; interface change requests; dependency requests.
+```
