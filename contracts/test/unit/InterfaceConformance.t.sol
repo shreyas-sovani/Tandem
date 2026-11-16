@@ -143,8 +143,10 @@ contract InterfaceConformanceTest is Test {
             TandemDefaults.SPOKE_MAX_ORDER,
             address(this)
         );
-        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        vm.expectRevert(ITandemSpoke.UnsupportedDestination.selector);
         spoke.bridge(1301, address(1), 1e6, 100, uint64(block.timestamp + 1 days));
+        vm.expectRevert(TandemSpoke.NotImplemented.selector);
+        spoke.fill(address(0xCAFE), bytes32(0), address(1), 1, uint64(block.timestamp + 1 days));
 
         TandemHub hub = new TandemHub(address(this), TandemDefaults.hubParams());
         vm.expectRevert(TandemHub.NotImplemented.selector);

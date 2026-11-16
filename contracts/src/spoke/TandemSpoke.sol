@@ -3,17 +3,54 @@ pragma solidity ^0.8.29;
 
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IPayable} from "@reactive/src/interfaces/IPayable.sol";
 import {AbstractCallback} from "@reactive/src/base/AbstractCallback.sol";
 import {TandemDefaults} from "../config/TandemDefaults.sol";
+import {IMsClock} from "../interfaces/IMsClock.sol";
 import {ITandemSpoke} from "../interfaces/ITandemSpoke.sol";
+import {OrderLib} from "../libraries/OrderLib.sol";
+import {DestStatus, SourceStatus, TandemTypes} from "../types/TandemTypes.sol";
 
-/// @notice ABI stub. User, callback, and admin behaviour lands in A-1..A-5. Every body reverts.
+/// @notice Spoke escrow. User functions and owner setters are live.
+///         Callbacks, withdrawals, and `pokeWithdrawal` still revert `NotImplemented()`.
 contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
+    using SafeERC20 for IERC20;
+
     error NotImplemented();
+    /// @dev Contract-local. `maxFeeBps` above 10_000 is not an `ITandemSpoke` error.
+    error MaxFeeExceeded();
+
+    /// @dev Packed into two slots so `bridge` stays within 150k gas.
+    ///      Slot 0: sender, pokeCount, status, deadline. Slot 1: amount, lastPokeAt.
+    struct SourceOrder {
+        address sender;
+        uint8 pokeCount;
+        SourceStatus status;
+        uint64 deadline;
+        uint128 amount;
+        uint64 lastPokeAt;
+    }
+
+    struct DestFill {
+        DestStatus status;
+        uint128 amountOut;
+    }
+
+    struct Deposit {
+        address lp;
+        uint128 amount;
+    }
+
+    /// @dev P1 withdrawal record. Unused until A-4.
+    struct WithdrawalRequest {
+        address lp;
+        uint256 shares;
+    }
 
     IERC20 public immutable TOKEN;
     address public immutable MS_CLOCK;
+
     address public owner;
     bool public paused;
     uint256 public minOrder;
@@ -21,6 +58,15 @@ contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
     uint32 public minDeadlineBuffer;
     uint32 public pokeCooldown;
     mapping(uint256 chainId => bool supported) public supportedDst;
+    mapping(address sender => uint256 nonce) public senderNonce;
+    mapping(bytes32 orderId => SourceOrder order) public sourceOrders;
+    mapping(bytes32 orderId => DestFill fill) public destFills;
+    mapping(address lp => uint256 nonce) public lpNonce;
+    mapping(bytes32 depositId => Deposit deposit) public deposits;
+    mapping(bytes32 requestId => WithdrawalRequest request) public withdrawalRequests;
+    /// @dev P1: 0 none, 1 released, 2 failed (terminal).
+    mapping(bytes32 requestId => uint8 status) public withdrawalStatus;
+    mapping(bytes32 requestId => uint64 lastPokeAt) public withdrawalLastPokeAt;
 
     constructor(
         IPayable callbackProxy_,
@@ -30,7 +76,7 @@ contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
         uint256 minOrder_,
         uint256 maxOrder_,
         address owner_
-    ) AbstractCallback(callbackProxy_, hub_) {
+    ) payable AbstractCallback(callbackProxy_, hub_) {
         TOKEN = token_;
         MS_CLOCK = msClock_;
         owner = owner_;
@@ -40,28 +86,96 @@ contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
         pokeCooldown = TandemDefaults.SPOKE_POKE_COOLDOWN;
     }
 
-    function bridge(uint256, address, uint256, uint16, uint64)
-        external
-        nonReentrant
-        returns (bytes32)
-    {
-        revert NotImplemented();
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
     }
 
-    function addLiquidity(uint256) external nonReentrant returns (bytes32) {
-        revert NotImplemented();
+    function bridge(
+        uint256 dstChainId,
+        address recipient,
+        uint256 amount,
+        uint16 maxFeeBps,
+        uint64 deadline
+    ) external nonReentrant returns (bytes32 orderId) {
+        if (paused) revert SpokePaused();
+        if (dstChainId == block.chainid || !supportedDst[dstChainId]) {
+            revert UnsupportedDestination();
+        }
+        if (amount < minOrder || amount > maxOrder) revert AmountOutOfBounds();
+        if (recipient == address(0)) revert ZeroAddress();
+        if (deadline < block.timestamp + minDeadlineBuffer) revert DeadlineTooSoon();
+        if (maxFeeBps > 10_000) revert MaxFeeExceeded();
+
+        uint256 nonce = senderNonce[msg.sender]++;
+        orderId = OrderLib.orderId(
+            block.chainid,
+            address(this),
+            msg.sender,
+            nonce,
+            recipient,
+            dstChainId,
+            amount,
+            maxFeeBps,
+            deadline
+        );
+        sourceOrders[orderId] = SourceOrder({
+            sender: msg.sender,
+            pokeCount: 0,
+            status: SourceStatus.Open,
+            deadline: deadline,
+            amount: uint128(amount),
+            lastPokeAt: 0
+        });
+        TOKEN.safeTransferFrom(msg.sender, address(this), amount);
+        emit OrderOpened(
+            orderId,
+            msg.sender,
+            dstChainId,
+            recipient,
+            amount,
+            maxFeeBps,
+            deadline,
+            nonce,
+            _nowMs(),
+            TOKEN.balanceOf(address(this))
+        );
     }
 
-    function reannounceDeposit(bytes32) external {
-        revert NotImplemented();
+    function addLiquidity(uint256 amount) external nonReentrant returns (bytes32 depositId) {
+        if (paused) revert SpokePaused();
+        if (amount == 0) revert AmountOutOfBounds();
+
+        uint256 nonce = lpNonce[msg.sender]++;
+        depositId = keccak256(abi.encode(block.chainid, address(this), msg.sender, nonce));
+        deposits[depositId] = Deposit({lp: msg.sender, amount: uint128(amount)});
+        TOKEN.safeTransferFrom(msg.sender, address(this), amount);
+        emit LiquidityAdded(depositId, msg.sender, amount, TOKEN.balanceOf(address(this)));
     }
 
-    function requestRefund(bytes32) external {
-        revert NotImplemented();
+    function reannounceDeposit(bytes32 depositId) external {
+        Deposit storage deposit_ = deposits[depositId];
+        if (deposit_.lp == address(0)) revert DepositNotFound();
+        emit LiquidityAdded(depositId, deposit_.lp, deposit_.amount, TOKEN.balanceOf(address(this)));
     }
 
-    function poke(bytes32) external {
-        revert NotImplemented();
+    function requestRefund(bytes32 orderId) external {
+        SourceOrder storage order = sourceOrders[orderId];
+        if (order.status == SourceStatus.None) revert OrderNotFound();
+        if (order.status != SourceStatus.Open) revert OrderNotOpen();
+        if (block.timestamp <= order.deadline) revert DeadlineNotReached();
+        _bumpPoke(order);
+        emit RefundRequested(orderId, msg.sender);
+    }
+
+    function poke(bytes32 orderId) external {
+        SourceOrder storage order = sourceOrders[orderId];
+        if (order.status == SourceStatus.None) revert OrderNotFound();
+        if (order.status != SourceStatus.Open && order.status != SourceStatus.Refunded) {
+            revert OrderNotOpen();
+        }
+        _bumpPoke(order);
+        emit OrderPoked(orderId, msg.sender);
     }
 
     function requestWithdrawal(uint256) external returns (bytes32) {
@@ -73,7 +187,7 @@ contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
     }
 
     function coverDebt() external {
-        revert NotImplemented();
+        _coverDebt();
     }
 
     function fill(address, bytes32, address, uint256, uint64) external {
@@ -100,31 +214,63 @@ contract TandemSpoke is AbstractCallback, ReentrancyGuard, ITandemSpoke {
         revert NotImplemented();
     }
 
-    function setPaused(bool) external {
-        revert NotImplemented();
+    function setPaused(bool paused_) external onlyOwner {
+        paused = paused_;
+        emit PausedSet(paused_);
     }
 
-    function setBounds(uint256, uint256) external {
-        revert NotImplemented();
+    function setBounds(uint256 minOrder_, uint256 maxOrder_) external onlyOwner {
+        if (minOrder_ > maxOrder_) revert AmountOutOfBounds();
+        minOrder = minOrder_;
+        maxOrder = maxOrder_;
+        emit BoundsSet(minOrder_, maxOrder_);
     }
 
-    function setSupportedDst(uint256, bool) external {
-        revert NotImplemented();
+    function setSupportedDst(uint256 chainId, bool supported) external onlyOwner {
+        supportedDst[chainId] = supported;
+        emit SupportedDstSet(chainId, supported);
     }
 
-    function setPokeCooldown(uint32) external {
-        revert NotImplemented();
+    function setPokeCooldown(uint32 pokeCooldown_) external onlyOwner {
+        pokeCooldown = pokeCooldown_;
     }
 
-    function setMinDeadlineBuffer(uint32) external {
-        revert NotImplemented();
+    function setMinDeadlineBuffer(uint32 minDeadlineBuffer_) external onlyOwner {
+        minDeadlineBuffer = minDeadlineBuffer_;
     }
 
-    function setOwner(address) external {
-        revert NotImplemented();
+    function setOwner(address owner_) external onlyOwner {
+        if (owner_ == address(0)) revert ZeroAddress();
+        owner = owner_;
+        emit OwnerSet(owner_);
     }
 
-    function withdrawNative(address payable, uint256) external {
-        revert NotImplemented();
+    function withdrawNative(address payable to, uint256 amount) external onlyOwner {
+        if (to == address(0)) revert ZeroAddress();
+        (bool ok,) = to.call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    /// @dev Millisecond clock. `MS_CLOCK == 0` skips the call. A reverting or codeless clock falls back.
+    ///      Uses `block.timestamp` only — never a block number.
+    function _nowMs() internal view returns (uint64) {
+        address clock_ = MS_CLOCK;
+        // High-level calls to an account with no code revert outside `try/catch`.
+        if (clock_ != address(0) && clock_.code.length > 0) {
+            try IMsClock(clock_).timestampMs() returns (uint64 timestampMs_) {
+                return timestampMs_;
+            } catch {}
+        }
+        return uint64(block.timestamp) * 1000;
+    }
+
+    /// @dev Shared by `poke` and `requestRefund`. Budget is `TandemTypes.MAX_POKES`.
+    function _bumpPoke(SourceOrder storage order) internal {
+        if (block.timestamp < uint256(order.lastPokeAt) + pokeCooldown) revert PokeTooSoon();
+        if (order.pokeCount >= TandemTypes.MAX_POKES) revert PokeBudgetExhausted();
+        order.lastPokeAt = uint64(block.timestamp);
+        unchecked {
+            order.pokeCount += 1;
+        }
     }
 }
