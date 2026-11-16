@@ -1038,7 +1038,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - `getLogs` chunking (≤ 200 blocks Base Sepolia, ≤ 1000 Unichain Sepolia; measure Lasna's limit and record it).
 - **Success:** `orderId.ts` and `fee.ts` match `contracts/test/vectors/*.json` exactly; after D-4, a live smoke script reads the ledger and a quote.
 - **Failure:** floating-point arithmetic in the fee port.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-APP — started 2026-11-17
 
 ### 9.10 F — bench (SA-APP)
 
