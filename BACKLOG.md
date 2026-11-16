@@ -733,7 +733,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Deps:** A-1.
 - **Deliverables:** `setPaused`, `setBounds`, `setSupportedDst`, `setPokeCooldown`, `setMinDeadlineBuffer`, `setOwner`, `withdrawNative`, plus a fuzz test asserting the token balance is unchanged by any owner call, and pause semantics (callbacks, refunds, pokes still work while paused).
 - **Success:** tests pass.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-CONTRACTS — started 2026-11-17
 
 #### A-4 (P1) · Spoke-side LP withdrawals
 - **Obj:** LPs can exit on either chain (pairs with B-9).
