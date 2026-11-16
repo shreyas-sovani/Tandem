@@ -663,7 +663,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
   - a self-test suite using echo contracts.
 - **Success:** each policy is demonstrably applied; deterministic for a fixed seed; SA-CONTRACTS and QA-1 confirm the API is sufficient.
 - **Failure:** production code needs changes to be testable.
-- [x] **Status:** PASS — SA-QA — 2026-11-17 — FIFO, LIFO, shuffle, duplicate, drop, delay, and heal behave as specified on echo contracts — evidence: harness rewrite rechecked, `TandemHarness` "22 passed, 0 failed"; `test/harness/*` "53 passed, 0 failed" · owner-verified 2026-11-17 c963966
+- [x] **Status:** PASS — SA-QA — 2026-11-17 — FIFO, LIFO, shuffle, duplicate, drop, delay, and heal behave as specified on echo contracts — evidence: harness rewrite rechecked, `TandemHarness` "22 passed, 0 failed"; `test/harness/*` "53 passed, 0 failed" · owner-verified 2026-11-17 098b0bc
   - Stub mode is the tested path. Chain id `0` and `address(0)` stay exact matches. The live hub/spoke wiring is present and untested.
 
 #### C-4 · Test doubles: `MockToken`, `MockMsClock`
