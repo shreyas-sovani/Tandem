@@ -1198,6 +1198,12 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
 - **Deliverables:** per-chain bars (pool, reserved, escrow, target); totals; share price; fee curve from `fee.ts` for both directions; LP panel (shares, value, Add liquidity); Withdraw shown only if B-9/A-4 are deployed.
 - **Success:** values equal `cast call` outputs; the fee curve at the current state equals `hub.quote`; a live deposit updates shares.
 - [ ] **Status:** IN PROGRESS — SA-WEB — started 2026-11-17 — mock only; live deposit waits on D-4
+  - Mock `/pool` (`NEXT_PUBLIC_MOCK=1`): per-chain pool, reserved, escrow, and target bars from the fixture ledgers; totals 5,000.00 tUSDC and 5,000.00 shares; share price 1.00 tUSDC per share. Labelled sample data.
+  - Fee curve calls SDK `quoteFee` both ways. `node --experimental-strip-types apps/web/pool-model.check.ts` passed: 10 tUSDC is 69 bps Base to Uni and 2 bps Uni to Base; §11.5.6 worked example is 24 bps then 5 bps.
+  - Add liquidity advances a local ShareMath deposit and updates shares, value, bars, and the curve. Headless click: 100 tUSDC on Uni mints 100.019999 shares and the 10 tUSDC fee falls from 69 bps to 66. No transaction. Clear restores the fixture. Withdraw is hidden; B-9 and A-4 are not deployed.
+  - A missing deployment stays unpublished (`data-deployment="missing"`): no sample balances, no deposit form, no pool RPC client.
+  - `pnpm --filter web lint`, `typecheck`, and `build` passed 2026-11-17. Not PASS. A live deposit and cast-call equality wait on D-4. Hub share minting is still B-6.
+  - Owner recheck 2026-11-17: lint, typecheck, build, and `pool-model.check.ts` passed. HTTP 200 for `/pool` with `NEXT_PUBLIC_MOCK=1` includes Add liquidity, share price, and both chain names. The Add liquidity click-through was not repeated.
 
 #### G-4 · Proof and order pages
 - **Obj:** In-app evidence that needs no wallet.

@@ -4,7 +4,7 @@ import { PoolView } from "../../components/pool-view";
 
 export const metadata: Metadata = {
   title: "Pool",
-  description: "Pool, reserved, escrow, and target balances read from the Lasna hub.",
+  description: "Pool, reserved, escrow, and target balances, the fee curve, and LP shares.",
 };
 
 export default function PoolPage() {

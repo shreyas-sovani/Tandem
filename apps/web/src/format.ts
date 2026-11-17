@@ -24,6 +24,16 @@ export function formatFaceValue(amount: bigint): string {
   return `$${formatTusdc(amount)}`;
 }
 
+export function formatBps(bps: bigint): string {
+  return `${bps.toString()} bps`;
+}
+
+/** `scaled` is total assets / total shares, with 6 decimal places. Null is an empty supply. */
+export function formatSharePrice(scaled: bigint | null): string {
+  if (scaled === null) return "Unpriced";
+  return `${formatTusdc(scaled)} tUSDC per share`;
+}
+
 export function formatTier(tier: Tier): string {
   if (tier === Tier.Verified) return "Verified";
   if (tier === Tier.Instant) return "Instant";

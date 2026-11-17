@@ -1,6 +1,14 @@
 import { baseSepolia, unichainSepolia, Tier, type Quote } from "@tandem/sdk";
 
 import { scaleQuote } from "./bridge-model";
+import { sampleBaseLedger, sampleUniLedger } from "./pool-sample";
+
+export {
+  SAMPLE_FEE_PARAMS,
+  SAMPLE_PENDING_WITHDRAWAL_ASSETS,
+  SAMPLE_TOTAL_SHARES,
+  SAMPLE_WEIGHT_BPS,
+} from "./pool-sample";
 
 /** 10 tUSDC, the sample size shown on the bridge desk. */
 export const MOCK_AMOUNT = 10_000_000n;
@@ -83,22 +91,9 @@ export type MockLedger = {
   target: bigint;
 };
 
-const baseLedger: MockLedger = {
-  pool: 4_200_000_000n,
-  reserved: 80_000_000n,
-  escrow: 20_000_000n,
-  target: 2_500_000_000n,
-};
-
-const uniLedger: MockLedger = {
-  pool: 800_000_000n,
-  reserved: 0n,
-  escrow: 0n,
-  target: 2_500_000_000n,
-};
-
+/** A copy, so a caller cannot mutate the shared sample. */
 export function mockLedger(chainId: number): MockLedger | null {
-  if (chainId === baseSepolia.id) return baseLedger;
-  if (chainId === unichainSepolia.id) return uniLedger;
+  if (chainId === baseSepolia.id) return { ...sampleBaseLedger };
+  if (chainId === unichainSepolia.id) return { ...sampleUniLedger };
   return null;
 }

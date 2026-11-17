@@ -17,3 +17,6 @@ export { tandemHubAbi } from "../../../packages/sdk/src/abi/tandemHub";
 
 export { Tier } from "../../../packages/sdk/src/types";
 export type { Quote } from "../../../packages/sdk/src/types";
+
+export { quoteFee } from "../../../packages/sdk/src/fee";
+export type { FeeParams, FeeQuote } from "../../../packages/sdk/src/fee";
