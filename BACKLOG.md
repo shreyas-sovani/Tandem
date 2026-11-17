@@ -1170,6 +1170,10 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
   - a clear error when the wallet has no ETH.
 - **Success:** a live faucet claim updates the balance within one refresh; a cooldown revert renders as remaining time, not a raw error.
 - [ ] **Status:** IN PROGRESS — SA-WEB — started 2026-11-17 — mock panel only; a live faucet claim waits on D-4
+  - Mock `/` (`NEXT_PUBLIC_MOCK=1`): "Try it in 3 steps", injected connect, Base Sepolia ETH faucet `https://portal.cdp.coinbase.com/onchain-tools/faucet`, Unichain Sepolia ETH faucet `https://console.optimism.io/faucet/`, sample tUSDC 100.00 and 50.00 labelled sample data, "No wallet? See Proof" to `/proof`, step 3 to the existing `#bridge-desk`. `?eth=empty` shows the no-ETH error with no wallet. HTTP 200 for `/`, `/?eth=empty`, `/pool`, and `/proof`.
+  - Mock Get test tUSDC credits the sample balance and a 1 hour cooldown and does not call `writeContract`. A second claim renders `FaucetCooldown` as remaining time through `faucetCooldownRemaining` (`59 minutes 59 seconds` one second later). `node --experimental-strip-types apps/web/try-model.check.ts` passed. That button was not clicked in a browser.
+  - A missing deployment stays unpublished (`data-try-panel="unpublished"`, `data-deployment="missing"`): claim disabled, no sample balances, no second RPC client. HTTP 200. When the deployment is ready and wagmi's public client for that chain exists, Get test tUSDC calls `faucet()`. `pnpm --filter web lint`, `typecheck`, and `build` passed 2026-11-17. Not PASS. A live faucet claim waits on D-4.
+  - Owner recheck 2026-11-17: lint, typecheck, build, and `try-model.check.ts` passed. HTTP 200 for `/` and `/?eth=empty` with `NEXT_PUBLIC_MOCK=1`; the empty-ETH copy is present only on `?eth=empty`. The sample claim button was not clicked.
 
 #### G-2 · Bridge page and live timeline
 - **Obj:** The core journeys J1–J5.

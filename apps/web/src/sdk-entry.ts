@@ -20,3 +20,7 @@ export type { Quote } from "../../../packages/sdk/src/types";
 
 export { quoteFee } from "../../../packages/sdk/src/fee";
 export type { FeeParams, FeeQuote } from "../../../packages/sdk/src/fee";
+
+export { tandemTestUsdAbi } from "../../../packages/sdk/src/tokenAbi";
+export { encodeFaucet, faucetCooldownRemaining, readBalance } from "../../../packages/sdk/src/token";
+export type { TokenAddress } from "../../../packages/sdk/src/token";

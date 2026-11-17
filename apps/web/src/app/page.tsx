@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { BridgeView } from "../components/bridge-view";
+import { TryPanel } from "../components/try-panel";
 
 export const metadata: Metadata = {
   title: "Bridge",
@@ -8,5 +10,12 @@ export const metadata: Metadata = {
 };
 
 export default function BridgePage() {
-  return <BridgeView />;
+  return (
+    <>
+      <Suspense fallback={<p className="pt-2 text-sm text-muted">Loading the start steps.</p>}>
+        <TryPanel />
+      </Suspense>
+      <BridgeView />
+    </>
+  );
 }

@@ -30,7 +30,16 @@ export async function loadPublished(): Promise<DeploymentLoad> {
   try {
     const { loadDeployments } = await import("../../../packages/sdk/src/deployments");
     const deployments = loadDeployments();
-    return { status: "ready", hubAddress: deployments.hub.address };
+    return {
+      status: "ready",
+      hubAddress: deployments.hub.address,
+      tokens: {
+        baseSepolia: deployments.spokes["84532"].token,
+        unichainSepolia: deployments.spokes["1301"].token,
+      },
+      faucetAmount: deployments.asset.faucetAmount,
+      faucetCooldownSec: deployments.asset.faucetCooldownSec,
+    };
   } catch (error) {
     const message = summarize(error);
     if (/missing/i.test(message)) return { status: "missing" };

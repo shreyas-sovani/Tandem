@@ -380,7 +380,7 @@ export function BridgeView() {
     quote && !quote.fillableNow ? queuePosition(quote) : (run?.queuePosition ?? null);
 
   return (
-    <article className="pt-2">
+    <article id="bridge-desk" className="pt-2">
       <p className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-hub">Bridge</p>
       <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-ink">Send tUSDC</h1>
       <p className="mt-3 max-w-2xl text-base text-muted">
