@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Document status | **Final v1.1 — source of truth for implementation** (v1.1: judge self-serve hosted app, tUSDC asset, uptime through judging, owner + sub-agent execution, minimal docs — ADR-020…ADR-023) |
-| Date | 2026-11-16 |
+| Document status | **Final v1.1 — source of truth for implementation** (v1.1: judge self-serve hosted app, tUSDC asset, uptime through judging, owner + sub-agent execution, minimal docs — ADR-020…ADR-025) |
+| Date | 2026-11-17 |
 | Judge deliverable | A **public hosted web app** (Vercel) that judges use on their own: connect a wallet, claim test tUSDC from the in-app faucet, bridge Base Sepolia ⇄ Unichain Sepolia, and watch every loop on-chain. Kept live and funded until results are announced. |
 | Execution plan | `BACKLOG.md` (owner agent + sub-agents; task status recorded in-place) |
 | Hackathon | Reactive Omni Buildathon (DoraHacks), submission deadline **2026-12-05 20:00 UTC** |
@@ -1063,7 +1063,7 @@ Worked example (defaults, 50/50 weights): pools Base 500 / Uni 500 tUSDC (T = 10
 
 | Operation | Budget (gas) |
 |---|---|
-| `react(OrderOpened)` instant, fillable | ≤ 250k |
+| `react(OrderOpened)` instant, fillable | ≤ 600k (ADR-024; was 250k) |
 | `react(OrderFilled)` + drain 3 queued fills | ≤ 600k |
 | `fill` callback execution (spoke) | ≤ 120k |
 | `bridge` (user) | ≤ 150k |

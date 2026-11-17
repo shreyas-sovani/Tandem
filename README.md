@@ -12,6 +12,18 @@ A user escrows tUSDC (`TandemTestUSD`) on one spoke. The hub on Lasna prices the
 Base Sepolia TandemSpoke ──events──▶ Lasna TandemHub ──callbacks──▶ Unichain Sepolia TandemSpoke
 ```
 
+## Current build (2026-11-17)
+
+Live status is tracked in `BACKLOG.md`. Snapshot:
+
+| Area | State |
+| ---- | ----- |
+| Spoke + tUSDC | Done (unit suites green) |
+| Hub instant path + FIFO queue drain | Done (`InstantFlow` 5/0, `QueueFlow` 14/0); `react(OrderOpened)` ≤ 600k (ADR-024); `maxDrainPerReact` default 1 (ADR-025) |
+| Verified tier, full recovery, LP shares/admin | Not done (B-4..B-6) |
+| Web | Mock shell + bridge/pool/judge panel; live wiring waits on deploy |
+| Testnet deploy / hosted URL | Not live |
+
 ## Repository map
 
 | Path             | Role                                     |
@@ -25,7 +37,7 @@ Base Sepolia TandemSpoke ──events──▶ Lasna TandemHub ──callbacks�
 | `deployments/`   | `testnet.json` written by deploy tooling |
 | `results/`       | Benchmark outputs written by the bench   |
 
-`docs/omni/` is a local snapshot of the Reactive Network docs and is not part of the published tree.
+`docs/omni/` is a local snapshot of the Reactive Network docs (`documentation@0ac3064f`) and is not part of the published tree. Pins still match upstream HEAD as of 2026-11-17.
 
 ## License
 

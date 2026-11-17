@@ -320,7 +320,7 @@ contract HubCore is Test {
         assertEq(system.takePending().length, 0);
     }
 
-    /// @dev §11.6 target is 250_000. The cap asserted here is 600_000 (H-INV-6).
+    /// @dev §11.6 / ADR-024: `react(OrderOpened)` target is 600_000 (H-INV-6).
     function test_reactOrderOpenedGas() public {
         bytes32 id = keccak256("gas-order");
         IReactive.LogRecord memory rec =

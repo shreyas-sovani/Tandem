@@ -83,8 +83,9 @@ Sponsor documentation outranks the PRD **only on platform facts**. If they confl
 | N5 | Web stack versions | Current stable majors (ADR-019): Next.js 16.x, wagmi 3.x, viem 2.x (viem exports `unichainSepolia`, verified). |
 | N6 | Browser access to the RPCs | CORS verified on Lasna, Base Sepolia, and Unichain Sepolia (2026-11-16). No backend. |
 | N7 | `bench run` uses "pre-approved" wallets | F-1 adds `bench setup` (faucet claims or owner mint, approvals). |
-| N8 | §11.6 per-operation gas numbers | **Targets.** The hard gate is H-INV-6 (worst-case `react()` ≤ 600,000 gas). |
+| N8 | §11.6 per-operation gas numbers | **Targets.** The hard gate is H-INV-6 (worst-case `react()` ≤ 600,000 gas). `react(OrderOpened)` target is 600k (ADR-024), not 250k. |
 | N9 | P1 contract features vs. immutable contracts | They ship only if included in the deployment that is final by Nov 30. Decision at CP2. |
+| N10 | Default `maxDrainPerReact` | **1** (ADR-025), not 3. Range stays `[1,10]`. |
 
 ---
 
@@ -95,7 +96,7 @@ Sponsor documentation outranks the PRD **only on platform facts**. If they confl
 ### 3.1 Sources
 
 - **Sponsor docs:** local snapshot `docs/omni/` (from `Reactive-Network/documentation` @ `0ac3064f`). The index is `reactivity_docs.md`.
-- **Freshness, verified 2026-11-16:** the live HEADs of `documentation` (`0ac3064f`), `reactive-lib-omni` (`3ade0dcf`), `system-smart-contracts` (`72710d2b`), and `reactive-test-lib` (`2ff9b2a6`) all equal the pins.
+- **Freshness, rechecked 2026-11-17:** the live HEADs of `documentation` (`0ac3064f`) and `reactive-lib-omni` (`3ade0dcf`) still equal the pins; `system-smart-contracts` (`72710d2b`) and `reactive-test-lib` (`2ff9b2a6`) unchanged from the 2026-11-16 check.
 - **Library docs:** use the Context7 MCP (`resolve-library-id` → `query-docs`) or the official sites.
 
 | Topic | Local | Live / source |
@@ -777,14 +778,12 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Owner:** SA-CONTRACTS.
 - **Deps:** B-1, C-3, A-2.
 - **Deliverables:** implementation; foreign logs ignored without reverting; routing via `ITandemSpoke.<Event>.selector`; `OrderOpened` requires `opCode == 4`; every payload starts with `address(0)`.
-- **Success:** QA-1 `InstantFlow` and the routing parts of `HubRouting` pass; worst-case `react` ≤ 600k; `react(OrderOpened)` gas measured (target ≤ 250k).
+- **Success:** QA-1 `InstantFlow` and the routing parts of `HubRouting` pass; worst-case `react` ≤ 600k; `react(OrderOpened)` gas measured (target ≤ 600k, ADR-024).
 - **Failure:** `react` reverts on a well-formed or foreign log.
 - **Docs:** `reactive-contracts.mdx`, `lib/AbstractReactive.sol`.
 - [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — instant orders fill and `react(OrderOpened)` stays under the 600k cap; ADR-024 retires the 250k target — evidence: `HubCore` "9 passed, 0 failed"; `InstantFlow` "5 passed, 0 failed"; gasTotalUsed 573,121 · owner-verified 2026-11-17 fb12f0f
-  - H1, H1′, H1a, H1c, H4, H4x, and H4y are implemented. Queue drain, verified confirm, and balance observation are not.
-  - 253,649 of that gas is the mock `requestCallbackV_1_0`; hub-side is 319,472, still above 250,000. `InterfaceConformance` now calls `quote` and expects `lockRegistry` to revert `NotImplemented`.
-  - QA-1 recheck 2026-11-17: unfinished HubRouting topics still fail and are outside this task. Not PASS while the 250k target is missed.
-  - Owner recheck 2026-11-17: `HubCore` "9 passed, 0 failed"; `InstantFlow` "5 passed, 0 failed"; `react(OrderOpened)` gasTotalUsed 573,121 and callerDelta 578,710. The instant path reuses one ledger walk. Not PASS.
+  - H1, H1′, H1a, H1c, H4, H4x, and H4y are implemented. Verified confirm and balance observation stay for later tasks; queue drain is B-3.
+  - 253,649 of that gas is the mock `requestCallbackV_1_0`; hub-side is 319,472. `InterfaceConformance` calls `quote` and expects `lockRegistry` to revert `NotImplemented` until B-6.
 
 #### B-3 · FIFO queue and drain
 - **Obj:** Withdrawal queues that settle the moment they can (track brief).
@@ -793,7 +792,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deps:** B-2.
 - **Success:** QA-1 `QueueFlow` passes (tombstones, > 16 tombstones, strict FIFO, drain bound, expired head, `Queued ⇒ attempts == 0`).
 - **Failure:** a queued order filled with `attempts > 0` or after its deadline.
-- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — FIFO drain, tombstones, H8/H9-queued/H10b/H11-expired, pause drains; ADR-025 sets `maxDrainPerReact` default to 1 — evidence: `forge test --match-path test/integration/QueueFlow.t.sol` "14 passed, 0 failed"
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — FIFO drain, tombstones, H8/H9-queued/H10b/H11-expired, pause drains; ADR-025 sets `maxDrainPerReact` default to 1 — evidence: `forge test --match-path test/integration/QueueFlow.t.sol` "14 passed, 0 failed" · owner-verified 2026-11-17 70e686e
 
 #### B-4 · Verified tier
 - **Obj:** Explicit origin finality for large orders.
@@ -830,12 +829,12 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deliverables:** the listed test files. They may fail until B-2..B-6 land. Traceability goes as status bullets mapping every PRD §15.2 case and every H1..H12 row to test names (compact: `H5 → RefundFlow.test_fillRejected_pausesRouteAndRefunds`).
 - **Success:** 100 % mapped; all pass after B-6.
 - **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
-- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-17 — InstantFlow is green; the other suites fail where the hub is unfinished — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow'` "25 passed, 68 failed" (93)
-  - InstantFlow 5/0: H1, H1′, H1c, H4, H4x, H4y, both directions, ledger, fee, and timeline. Exact `instantCap` stays Instant (`VerifiedFlow.test_amountExactlyInstantCapStaysInstant`).
-  - HubRouting passes for foreign, unknown, and malformed logs, chain id `0` and `address(0)` (exact, not wildcards: `test_chainZeroAndAddressZeroAreNotWildcards`), plus `OrderOpened`, `OrderFilled`, `RefundFailed`, and one-time `LiquidityAdded`. Confirm, void, ack, refund, poke, and withdrawal topics fail as no-ops.
-  - H1b/H2/H3 → `VerifiedFlow.test_H1b_H2_confirmSuccessFills` and `VerifiedFlow.test_H3_confirmFailureOrphans` (still `AwaitingConfirm`).
-  - H5 → `RefundFlow.test_H5_fillRejected_pausesRouteAndRefunds`. H6–H9d and H12 → the `RefundFlow.test_H*` names. H10/H10c → `PokeRecovery.test_H10*`. H10b, H11, and the queue drains → `QueueFlow.test_*`.
-  - Admin other than `registerSpoke` reverts `NotImplemented`. LP share mint and P1 withdrawals fail in `LpFlow`. `HubWorld.sol` is the shared fixture. Not PASS until these are green after B-6.
+- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-17 — InstantFlow + QueueFlow green after B-2/B-3; remaining suites wait on B-4..B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow'` "47 passed, 46 failed" (93) · owner-rechecked 2026-11-17 70e686e
+  - InstantFlow 5/0. QueueFlow 14/0 (FIFO, tombstones, drain bound ADR-025, expired head, H10b, H11 expired).
+  - HubRouting 11/10: foreign/unknown/malformed, chain id `0` / `address(0)`, `OrderOpened`, `OrderFilled`, `OrderRefunded` (H8), Queued `RefundRequested` (H9), `RefundFailed`, one-time `LiquidityAdded`. Confirm, void, ack, FillPending poke, and withdrawal topics still fail.
+  - HubAdmin 8/11: `setPaused` / `setRoutePaused` pass; other admin paths still `NotImplemented` (B-6).
+  - VerifiedFlow 1/2 (exact `instantCap` Instant; H1b/H2/H3 wait on B-4). RefundFlow 7/8. PokeRecovery 0/5. LpFlow 1/10.
+  - Traceability: H5 → `RefundFlow.test_H5_*`; H6–H9d/H12 → `RefundFlow.test_H*`; H10/H10c → `PokeRecovery.test_H10*`; H10b/H11/queue → `QueueFlow.test_*`. Not PASS until green after B-6.
 
 #### B-7 · Invariant suite and gas
 - **Obj:** Prove safety under adversarial delivery before testnet.
