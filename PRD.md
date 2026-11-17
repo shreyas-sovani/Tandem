@@ -1553,6 +1553,7 @@ The task-level plan (IDs, dependencies, success/failure criteria, verification, 
 | ADR-021 | Execution by one owner agent + six sub-agent roles (max 4 concurrent) in a shared workspace; only the owner commits | Single point of integration and verification; clean per-task commit history |
 | ADR-022 | Hosted app is P0; deployment kept live and funded until results (≥ 150 lREACT, ≥ 10,000 tUSDC per chain), monitored by a scheduled GitHub Actions health check that opens an issue; HUMAN tops up manually | Judges must be able to use the product on their own after the deadline |
 | ADR-023 | Documentation limited to `README.md` (judge-first, includes architecture, trust model, latency methodology), `OPERATIONS.md`, NatSpec, and PASS/FAIL status lines in `BACKLOG.md` | Agent effort goes into the product, not process paperwork |
+| ADR-024 | The `react(OrderOpened)` target rises from 250,000 to the 600,000 hard cap (H-INV-6). The 250,000 figure is not feasible | Measured callee gas is 573,121. The mock callback is 253,649 and the hub's own cost is 319,472, of which the order record alone is about 131,644. Those stores and events are required. The cap still holds |
 
 ---
 

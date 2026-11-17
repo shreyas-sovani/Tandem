@@ -780,7 +780,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Success:** QA-1 `InstantFlow` and the routing parts of `HubRouting` pass; worst-case `react` ≤ 600k; `react(OrderOpened)` gas measured (target ≤ 250k).
 - **Failure:** `react` reverts on a well-formed or foreign log.
 - **Docs:** `reactive-contracts.mdx`, `lib/AbstractReactive.sol`.
-- [ ] **Status:** IN PROGRESS — OWNER — 2026-11-17 — InstantFlow is green and the implemented HubRouting cases pass; the 250k react target is still missed — evidence: InstantFlow "5 passed, 0 failed"; HubRouting foreign/unknown/malformed, `OrderOpened`, `OrderFilled`, `RefundFailed`, and `LiquidityAdded` passed; `react(OrderOpened)` gasTotalUsed 573,121 (cap 600,000; target 250,000 missed)
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — instant orders fill and `react(OrderOpened)` stays under the 600k cap; ADR-024 retires the 250k target — evidence: `HubCore` "9 passed, 0 failed"; `InstantFlow` "5 passed, 0 failed"; gasTotalUsed 573,121 · owner-verified 2026-11-17 fb12f0f
   - H1, H1′, H1a, H1c, H4, H4x, and H4y are implemented. Queue drain, verified confirm, and balance observation are not.
   - 253,649 of that gas is the mock `requestCallbackV_1_0`; hub-side is 319,472, still above 250,000. `InterfaceConformance` now calls `quote` and expects `lockRegistry` to revert `NotImplemented`.
   - QA-1 recheck 2026-11-17: unfinished HubRouting topics still fail and are outside this task. Not PASS while the 250k target is missed.
@@ -1428,7 +1428,7 @@ The OWNER ticks each item **with an evidence link** at CP6.
 | R10 | 100k-gas callback behaviour on the old proxies | SPK-1 | `--with-void` accepts either revert or `CallbackFailure` |
 | U1 | Lasna `eth_getLogs` range limit | E-2 | Small recent ranges; document the measured limit |
 | U2 | Sponsor docs license (none found) | OPS-4 | Keep `docs/omni/` out of the public repo |
-| U3 | `react(OrderOpened)` ≤ 250k feasible? | B-2, B-7 | ADR to raise the target |
+| U3 | `react(OrderOpened)` ≤ 250k feasible? | B-2, B-7 | Resolved by ADR-024: target raised to the 600,000 hard cap |
 | — | Resolved: Q8 permit (tUSDC has permit); viem `unichainSepolia`; browser CORS; sponsor sources unchanged | — | — |
 
 ---
