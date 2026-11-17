@@ -24,7 +24,7 @@ library TandemDefaults {
         params_.maxFeeBpsCap = 100;
         params_.minDeadlineBuffer = 60;
         params_.retryAfter = 30;
-        params_.maxDrainPerReact = 3;
+        params_.maxDrainPerReact = 1;
         params_.cronSweepBatch = 5;
         params_.gasFill = 350_000;
         params_.gasVoid = 250_000;

@@ -117,7 +117,7 @@ contract InterfaceConformanceTest is Test {
         assertEq(params_.maxFeeBpsCap, 100);
         assertEq(params_.minDeadlineBuffer, 60);
         assertEq(params_.retryAfter, 30);
-        assertEq(params_.maxDrainPerReact, 3);
+        assertEq(params_.maxDrainPerReact, 1);
         assertEq(params_.cronSweepBatch, 5);
         assertEq(params_.gasFill, 350_000);
         assertEq(params_.gasVoid, 250_000);

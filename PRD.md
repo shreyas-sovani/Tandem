@@ -595,7 +595,7 @@ struct HubParams {
     uint32 minDeadlineBuffer;    // default 60 seconds (remaining time required when the hub accepts an order;
                                  // must be < the spoke's own minDeadlineBuffer, default 120, to absorb delivery delay)
     uint32 retryAfter;           // default 30 seconds
-    uint8 maxDrainPerReact;      // default 3
+    uint8 maxDrainPerReact;      // default 1 (ADR-025)
     uint8 cronSweepBatch;        // default 5 (P1)
     uint64 gasFill;              // default 350_000
     uint64 gasVoid;              // default 250_000
@@ -1554,6 +1554,7 @@ The task-level plan (IDs, dependencies, success/failure criteria, verification, 
 | ADR-022 | Hosted app is P0; deployment kept live and funded until results (≥ 150 lREACT, ≥ 10,000 tUSDC per chain), monitored by a scheduled GitHub Actions health check that opens an issue; HUMAN tops up manually | Judges must be able to use the product on their own after the deadline |
 | ADR-023 | Documentation limited to `README.md` (judge-first, includes architecture, trust model, latency methodology), `OPERATIONS.md`, NatSpec, and PASS/FAIL status lines in `BACKLOG.md` | Agent effort goes into the product, not process paperwork |
 | ADR-024 | The `react(OrderOpened)` target rises from 250,000 to the 600,000 hard cap (H-INV-6). The 250,000 figure is not feasible | Measured callee gas is 573,121. The mock callback is 253,649 and the hub's own cost is 319,472, of which the order record alone is about 131,644. Those stores and events are required. The cap still holds |
+| ADR-025 | Default `maxDrainPerReact` is **1**, not 3 | Each `_requestFill` callback costs ~230k gas in the Omni mock (and a similar emit on the real system). Serving two queued fills in one `react` exceeds H-INV-6 (600k). The parameter range stays `[1,10]`; operators may raise it only if measured callback cost allows |
 
 ---
 

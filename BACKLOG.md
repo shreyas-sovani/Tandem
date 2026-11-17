@@ -793,7 +793,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deps:** B-2.
 - **Success:** QA-1 `QueueFlow` passes (tombstones, > 16 tombstones, strict FIFO, drain bound, expired head, `Queued ⇒ attempts == 0`).
 - **Failure:** a queued order filled with `attempts > 0` or after its deadline.
-- [ ] **Status:** IN PROGRESS — SA-CONTRACTS — started 2026-11-17
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-17 — FIFO drain, tombstones, H8/H9-queued/H10b/H11-expired, pause drains; ADR-025 sets `maxDrainPerReact` default to 1 — evidence: `forge test --match-path test/integration/QueueFlow.t.sol` "14 passed, 0 failed"
 
 #### B-4 · Verified tier
 - **Obj:** Explicit origin finality for large orders.

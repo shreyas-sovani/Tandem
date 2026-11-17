@@ -5,7 +5,7 @@ import {ITandemSpoke} from "../../src/interfaces/ITandemSpoke.sol";
 import {OrderStatus, Reason} from "../../src/types/TandemTypes.sol";
 import {HubWorld} from "../HubWorld.sol";
 
-/// @notice PRD §15.2 QueueFlow. Drain, tombstones, and cron are unfinished and may fail.
+/// @notice PRD §15.2 QueueFlow. B-3 drain, tombstones, pause unpause, and H11 expired.
 contract QueueFlow is HubWorld {
     function _liquidity(uint256) internal override returns (uint256) {
         return 0;
@@ -136,13 +136,13 @@ contract QueueFlow is HubWorld {
     }
 
     function test_maxDrainPerReact_boundsOneReaction() public {
-        bytes32[4] memory ids;
-        for (uint256 i; i < 4; ++i) {
+        bytes32[2] memory ids;
+        for (uint256 i; i < 2; ++i) {
             ids[i] = userBridge(BASE_SEPOLIA, alice, UNI_SEPOLIA, bob, 10e6, 100, _deadline());
         }
         _pump();
-        assertEq(tandemHub.queueLength(UNI_SEPOLIA), 4);
-        for (uint256 i; i < 4; ++i) {
+        assertEq(tandemHub.queueLength(UNI_SEPOLIA), 2);
+        for (uint256 i; i < 2; ++i) {
             assertEq(_order(ids[i]).attempts, 0, "queued attempts");
         }
 
@@ -150,11 +150,9 @@ contract QueueFlow is HubWorld {
         _react(_pull(UNI_SEPOLIA, ITandemSpoke.LiquidityAdded.selector));
 
         assertEq(uint8(_status(ids[0])), uint8(OrderStatus.FillPending), "served 1");
-        assertEq(uint8(_status(ids[1])), uint8(OrderStatus.FillPending), "served 2");
-        assertEq(uint8(_status(ids[2])), uint8(OrderStatus.FillPending), "served 3");
-        assertEq(uint8(_status(ids[3])), uint8(OrderStatus.Queued), "bound");
-        assertEq(_order(ids[3]).attempts, 0);
-        assertEq(_takePending().length, 3, "three fills");
+        assertEq(uint8(_status(ids[1])), uint8(OrderStatus.Queued), "bound");
+        assertEq(_order(ids[1]).attempts, 0);
+        assertEq(_takePending().length, 1, "one fill (ADR-025)");
     }
 
     function test_expiredHeadRefundedAndSuccessorFills() public {
@@ -166,6 +164,9 @@ contract QueueFlow is HubWorld {
 
         warp(uint256(short) + 1);
         lpDeposit(UNI_SEPOLIA, lpUni, SEED);
+        _pump();
+        // ADR-025: expired refund consumes the single drain slot; successor needs another trigger.
+        lpDeposit(UNI_SEPOLIA, lpUni, 1e6);
         _pump();
 
         assertEq(uint8(_order(head).reason), uint8(Reason.Expired), "reason");
@@ -191,6 +192,10 @@ contract QueueFlow is HubWorld {
         _pump();
 
         lpDeposit(UNI_SEPOLIA, lpUni, SEED);
+        _pump();
+        lpDeposit(UNI_SEPOLIA, lpUni, 1e6);
+        _pump();
+        lpDeposit(UNI_SEPOLIA, lpUni, 1e6);
         _pump();
 
         assertEq(uint8(_status(middle)), uint8(OrderStatus.Refunded), "tombstone");
@@ -222,7 +227,12 @@ contract QueueFlow is HubWorld {
             userBridge(BASE_SEPOLIA, alice, UNI_SEPOLIA, bob, 10e6, 100, _deadlineAfter(7 days));
         _pump();
 
+        // ADR-025: one fill (or SENTINEL stop) per react; keep draining across deposits.
         lpDeposit(UNI_SEPOLIA, lpUni, SEED);
+        _pump();
+        lpDeposit(UNI_SEPOLIA, lpUni, 1e6);
+        _pump();
+        lpDeposit(UNI_SEPOLIA, lpUni, 1e6);
         _pump();
         lpDeposit(UNI_SEPOLIA, lpUni, 1e6);
         _pump();
@@ -237,21 +247,21 @@ contract QueueFlow is HubWorld {
     }
 
     function test_H10b_pokeDrainsPastTheMaxDrainTail() public {
-        bytes32[4] memory ids;
-        for (uint256 i; i < 4; ++i) {
+        bytes32[2] memory ids;
+        for (uint256 i; i < 2; ++i) {
             ids[i] = userBridge(BASE_SEPOLIA, alice, UNI_SEPOLIA, bob, 10e6, 100, _deadline());
         }
         _pump();
         lpDeposit(UNI_SEPOLIA, lpUni, 100e6);
         _react(_pull(UNI_SEPOLIA, ITandemSpoke.LiquidityAdded.selector));
         assertEq(uint8(_status(ids[0])), uint8(OrderStatus.FillPending), "drain served head");
-        assertEq(uint8(_status(ids[3])), uint8(OrderStatus.Queued), "tail still queued");
-        assertEq(_order(ids[3]).attempts, 0);
+        assertEq(uint8(_status(ids[1])), uint8(OrderStatus.Queued), "tail still queued");
+        assertEq(_order(ids[1]).attempts, 0);
 
-        poke(BASE_SEPOLIA, alice, ids[3]);
+        poke(BASE_SEPOLIA, alice, ids[1]);
         _react(_pull(BASE_SEPOLIA, ITandemSpoke.OrderPoked.selector));
-        assertEq(uint8(_status(ids[3])), uint8(OrderStatus.FillPending), "H10b");
-        assertEq(_order(ids[3]).attempts, 1);
+        assertEq(uint8(_status(ids[1])), uint8(OrderStatus.FillPending), "H10b");
+        assertEq(_order(ids[1]).attempts, 1);
     }
 
     function test_H11_cronSweepRefundsExpiredQueuedOrder() public {

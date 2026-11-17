@@ -18,8 +18,8 @@ import {
     Tier
 } from "../types/TandemTypes.sol";
 
-/// @notice Lasna hub. B-2 covers routing, registration, and the instant fill path.
-///         Queue drain, verified-tier callbacks, recovery, and LP shares stay unfinished.
+/// @notice Lasna hub. Instant fill (B-2) and FIFO queue drain (B-3) are live.
+///         Verified-tier callbacks, recovery, and LP shares stay unfinished.
 contract TandemHub is AbstractReactive, ITandemHub {
     error NotImplemented();
 
@@ -122,12 +122,22 @@ contract TandemHub is AbstractReactive, ITandemHub {
         revert NotImplemented();
     }
 
-    function setPaused(bool) external pure {
-        revert NotImplemented();
+    function setPaused(bool paused_) external onlyOwner {
+        paused = paused_;
+        emit HubPausedSet(paused_);
+        if (!paused_) {
+            uint256 n = _chainIds.length;
+            for (uint256 i; i < n; ++i) {
+                _drainQueue(_chainIds[i]);
+            }
+        }
     }
 
-    function setRoutePaused(uint256, bool) external pure {
-        revert NotImplemented();
+    function setRoutePaused(uint256 chainId, bool paused_) external onlyOwner {
+        ChainLedger storage ledger = _ledger[chainId];
+        ledger.paused = paused_;
+        emit RoutePaused(chainId, paused_, uint8(Reason.None));
+        if (!paused_) _drainQueue(chainId);
     }
 
     function adminResend(bytes32) external pure {
@@ -272,7 +282,7 @@ contract TandemHub is AbstractReactive, ITandemHub {
             return (true, false, 0);
         }
         if (topic0 == uint256(ITandemSpoke.OrderRefunded.selector)) {
-            _onRefunded(bytes32(log_.topic1));
+            _onRefunded(log_);
             return _observedTail(log_.data);
         }
         if (topic0 == uint256(ITandemSpoke.RefundFailed.selector)) return (true, false, 0);
@@ -500,8 +510,28 @@ contract TandemHub is AbstractReactive, ITandemHub {
         order.lastActionAt = uint64(block.timestamp);
     }
 
-    /// @dev B-3 owns the FIFO drain. Finalizing a fill calls this and must not revert.
-    function _drainQueue(uint256) internal {}
+    /// @dev PRD §11.5.4. Tombstone pops inside `_liveHead` do not count toward the bound.
+    function _drainQueue(uint256 dst) internal {
+        uint8 served;
+        uint8 maxDrain = _params.maxDrainPerReact;
+        while (served < maxDrain) {
+            bytes32 head = _liveHead(dst);
+            if (head == bytes32(0) || head == _SENTINEL) break;
+            if (block.timestamp > _orders[head].deadline) {
+                _popHead(dst);
+                _requestRefund(head, Reason.Expired);
+                unchecked {
+                    ++served;
+                }
+                continue;
+            }
+            _tryFillOrQueue(head, true);
+            if (_orders[head].status == OrderStatus.Queued) break;
+            unchecked {
+                ++served;
+            }
+        }
+    }
 
     function _queueNew(bytes32 id, uint256 dst) internal {
         uint256 tail = _qTail[dst];
@@ -515,6 +545,13 @@ contract TandemHub is AbstractReactive, ITandemHub {
         uint256 head = _qHead[dst];
         delete _queue[dst][head];
         _qHead[dst] = head + 1;
+    }
+
+    function _removeFromQueue(bytes32 id) internal {
+        uint256 dst = _orders[id].dstChainId;
+        if (_qHead[dst] != _qTail[dst] && _queue[dst][_qHead[dst]] == id) {
+            _popHead(dst);
+        }
     }
 
     function _liveHead(uint256 dst) internal returns (bytes32) {
@@ -731,11 +768,39 @@ contract TandemHub is AbstractReactive, ITandemHub {
 
     function _onAck(bytes32) internal {}
 
-    function _onRefunded(bytes32) internal {}
+    /// @dev H8. Completes a RefundPending order when the source spoke reports refunded.
+    function _onRefunded(IReactive.LogRecord calldata log_) internal {
+        bytes32 id = bytes32(log_.topic1);
+        Order storage order = _orders[id];
+        if (order.status != OrderStatus.RefundPending) return;
+        if (!order.unescrowed) {
+            _ledger[order.srcChainId].escrow -= order.amount;
+        } else if (order.amount == 0 && log_.data.length >= 64) {
+            (uint256 amountWord,) = abi.decode(log_.data, (uint256, uint256));
+            if (amountWord <= type(uint128).max) order.amount = uint128(amountWord);
+        }
+        order.refundTxHash = log_.txHash;
+        order.completedAt = uint64(block.timestamp);
+        order.status = OrderStatus.Refunded;
+        _removeActive(id);
+        emit OrderRefundObserved(id, log_.txHash);
+    }
 
-    function _onRefundRequested(bytes32) internal {}
+    /// @dev H9 for Queued. Other RefundRequested branches are B-5.
+    function _onRefundRequested(bytes32 id) internal {
+        Order storage order = _orders[id];
+        if (order.status != OrderStatus.Queued) return;
+        _removeFromQueue(id);
+        _requestRefund(id, Reason.UserRequested);
+    }
 
-    function _onPoked(bytes32) internal {}
+    /// @dev H10b for Queued. FillPending / other poke recovery is B-5.
+    function _onPoked(bytes32 id) internal {
+        Order storage order = _orders[id];
+        if (order.status == OrderStatus.Queued) {
+            _drainQueue(order.dstChainId);
+        }
+    }
 
     /// @dev Credits `poolBalance` only. Share minting is B-6; the instant path prices off the pool.
     function _onLiquidityAdded(IReactive.LogRecord calldata log_) internal {
@@ -745,6 +810,7 @@ contract TandemHub is AbstractReactive, ITandemHub {
         (uint256 amount,) = abi.decode(log_.data, (uint256, uint256));
         depositCredited[depositId] = true;
         _ledger[log_.chainId].poolBalance += amount;
+        _drainQueue(log_.chainId);
     }
 
     function _onWithdrawalRequested(bytes32) internal {}
@@ -753,8 +819,22 @@ contract TandemHub is AbstractReactive, ITandemHub {
 
     function _onWithdrawalFailed(bytes32) internal {}
 
-    /// @dev P1 cron sweep (H11). No-op.
-    function _onCron() internal {}
+    /// @dev H11 Queued-expired slice for QueueFlow. Full stale-stage sweep is B-8 / B-5.
+    function _onCron() internal {
+        uint256 n = _active.length;
+        if (n == 0) return;
+        uint256 batch = _params.cronSweepBatch;
+        uint256 cursor = _sweepCursor;
+        for (uint256 i; i < batch && i < n; ++i) {
+            bytes32 id = _active[(cursor + i) % n];
+            Order storage order = _orders[id];
+            if (order.status == OrderStatus.Queued && block.timestamp > order.deadline) {
+                _removeFromQueue(id);
+                _requestRefund(id, Reason.Expired);
+            }
+        }
+        _sweepCursor = (cursor + batch) % n;
+    }
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
