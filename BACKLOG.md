@@ -1169,7 +1169,7 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
   - a "no wallet? see Proof" link;
   - a clear error when the wallet has no ETH.
 - **Success:** a live faucet claim updates the balance within one refresh; a cooldown revert renders as remaining time, not a raw error.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — SA-WEB — started 2026-11-17 — mock panel only; a live faucet claim waits on D-4
 
 #### G-2 · Bridge page and live timeline
 - **Obj:** The core journeys J1–J5.
