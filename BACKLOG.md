@@ -780,10 +780,11 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Success:** QA-1 `InstantFlow` and the routing parts of `HubRouting` pass; worst-case `react` ≤ 600k; `react(OrderOpened)` gas measured (target ≤ 250k).
 - **Failure:** `react` reverts on a well-formed or foreign log.
 - **Docs:** `reactive-contracts.mdx`, `lib/AbstractReactive.sol`.
-- [ ] **Status:** IN PROGRESS — OWNER — 2026-11-17 — InstantFlow is green and the implemented HubRouting cases pass; the 250k react target is still missed — evidence: InstantFlow "5 passed, 0 failed"; HubRouting foreign/unknown/malformed, `OrderOpened`, `OrderFilled`, `RefundFailed`, and `LiquidityAdded` passed; `react(OrderOpened)` gasTotalUsed 580,289 (cap 600,000; target 250,000 missed)
+- [ ] **Status:** IN PROGRESS — OWNER — 2026-11-17 — InstantFlow is green and the implemented HubRouting cases pass; the 250k react target is still missed — evidence: InstantFlow "5 passed, 0 failed"; HubRouting foreign/unknown/malformed, `OrderOpened`, `OrderFilled`, `RefundFailed`, and `LiquidityAdded` passed; `react(OrderOpened)` gasTotalUsed 573,121 (cap 600,000; target 250,000 missed)
   - H1, H1′, H1a, H1c, H4, H4x, and H4y are implemented. Queue drain, verified confirm, and balance observation are not.
-  - About 254,000 of that gas is the mock `requestCallbackV_1_0`. `InterfaceConformance` now calls `quote` and expects `lockRegistry` to revert `NotImplemented`.
+  - 253,649 of that gas is the mock `requestCallbackV_1_0`; hub-side is 319,472, still above 250,000. `InterfaceConformance` now calls `quote` and expects `lockRegistry` to revert `NotImplemented`.
   - QA-1 recheck 2026-11-17: unfinished HubRouting topics still fail and are outside this task. Not PASS while the 250k target is missed.
+  - Owner recheck 2026-11-17: `HubCore` "9 passed, 0 failed"; `InstantFlow` "5 passed, 0 failed"; `react(OrderOpened)` gasTotalUsed 573,121 and callerDelta 578,710. The instant path reuses one ledger walk. Not PASS.
 
 #### B-3 · FIFO queue and drain
 - **Obj:** Withdrawal queues that settle the moment they can (track brief).

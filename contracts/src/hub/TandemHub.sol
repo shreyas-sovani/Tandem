@@ -370,7 +370,20 @@ contract TandemHub is AbstractReactive, ITandemHub {
     function _tryFillOrQueue(bytes32 id, bool fromQueue) internal {
         uint256 dst = _orders[id].dstChainId;
         uint256 src = _orders[id].srcChainId;
-        if (paused || _ledger[dst].paused || !_weightsValid() || totalAssets() == 0) {
+        // Same short-circuit as `paused || routePaused || !weights || totalAssets() == 0`.
+        // The pool sum is reused for the quote. Subtract only after weights are valid so an
+        // underflow reverts on that branch alone, matching `totalAssets()`.
+        if (paused || _ledger[dst].paused) {
+            if (!fromQueue) _queueNew(id, dst);
+            return;
+        }
+        (uint256 balanceSum, uint256 weightSum) = _balanceAndWeightSums();
+        if (weightSum != 10_000) {
+            if (!fromQueue) _queueNew(id, dst);
+            return;
+        }
+        uint256 assets = balanceSum - pendingWithdrawalAssets;
+        if (assets == 0) {
             if (!fromQueue) _queueNew(id, dst);
             return;
         }
@@ -379,13 +392,16 @@ contract TandemHub is AbstractReactive, ITandemHub {
             return;
         }
 
-        (uint16 feeBps,, uint256 amountOut) = _priced(src, dst, _orders[id].amount);
+        uint256 availableSrc = _available(src);
+        uint256 availableDst = _available(dst);
+        (uint16 feeBps,, uint256 amountOut) =
+            _priced(src, dst, _orders[id].amount, assets, availableSrc, availableDst);
         if (amountOut == 0 || feeBps > _orders[id].maxFeeBps) {
             if (fromQueue) _popHead(dst);
             _requestRefund(id, Reason.FeeTooHigh);
             return;
         }
-        if (_available(dst) < amountOut) {
+        if (availableDst < amountOut) {
             if (!fromQueue) _queueNew(id, dst);
             return;
         }
@@ -518,20 +534,45 @@ contract TandemHub is AbstractReactive, ITandemHub {
         return _SENTINEL;
     }
 
-    function _priced(uint256 src, uint256 dst, uint256 amount)
-        internal
-        view
-        returns (uint16 feeBps, uint256 fee, uint256 amountOut)
-    {
+    /// @dev One walk of `_chainIds`. Weights count active ledgers only; balances count every
+    ///      registered chain, matching `_weightsValid` and `totalAssets`.
+    function _balanceAndWeightSums() internal view returns (uint256 balanceSum, uint256 weightSum) {
+        uint256 n = _chainIds.length;
+        for (uint256 i; i < n; ++i) {
+            ChainLedger storage ledger = _ledger[_chainIds[i]];
+            if (ledger.active) weightSum += ledger.weightBps;
+            balanceSum += ledger.poolBalance;
+        }
+    }
+
+    function _priced(
+        uint256 src,
+        uint256 dst,
+        uint256 amount,
+        uint256 assets,
+        uint256 availableSrc,
+        uint256 availableDst
+    ) internal view returns (uint16 feeBps, uint256 fee, uint256 amountOut) {
         return FeeMath.quoteFee(
             amount,
-            totalAssets(),
+            assets,
             _ledger[src].weightBps,
             _ledger[dst].weightBps,
-            _available(src),
-            _available(dst),
-            _params
+            availableSrc,
+            availableDst,
+            _feeParams()
         );
+    }
+
+    /// @dev `quoteFee` reads the fee fields only. A full `_params` copy also cold-loads the
+    ///      unused gas-limit slots (`gasRelease`, `gasSettle`).
+    function _feeParams() internal view returns (HubParams memory feeParams) {
+        feeParams.flatFee = _params.flatFee;
+        feeParams.baseFeeBps = _params.baseFeeBps;
+        feeParams.imbalanceSlopeBps = _params.imbalanceSlopeBps;
+        feeParams.rebateBps = _params.rebateBps;
+        feeParams.minFeeBps = _params.minFeeBps;
+        feeParams.maxFeeBpsCap = _params.maxFeeBpsCap;
     }
 
     function _available(uint256 chainId) internal view returns (uint256) {
