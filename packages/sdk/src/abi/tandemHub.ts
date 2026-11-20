@@ -9,7 +9,7 @@ export const tandemHubAbi = [
         "internalType": "address"
       },
       {
-        "name": "",
+        "name": "params_",
         "type": "tuple",
         "internalType": "struct HubParams",
         "components": [
@@ -141,38 +141,38 @@ export const tandemHubAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
     "name": "activeOrders",
     "inputs": [
       {
-        "name": "",
+        "name": "offset",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "",
+        "name": "limit",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "",
+        "name": "ids",
         "type": "bytes32[]",
         "internalType": "bytes32[]"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
     "name": "adminResend",
     "inputs": [
       {
-        "name": "",
+        "name": "orderId",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -204,14 +204,14 @@ export const tandemHubAbi = [
         "internalType": "uint256[]"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
     "name": "chainLedger",
     "inputs": [
       {
-        "name": "",
+        "name": "chainId",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -275,7 +275,7 @@ export const tandemHubAbi = [
         ]
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -302,7 +302,7 @@ export const tandemHubAbi = [
     "name": "deactivateSpoke",
     "inputs": [
       {
-        "name": "",
+        "name": "chainId",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -334,7 +334,7 @@ export const tandemHubAbi = [
     "name": "getOrder",
     "inputs": [
       {
-        "name": "",
+        "name": "orderId",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -463,7 +463,7 @@ export const tandemHubAbi = [
         ]
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -593,7 +593,7 @@ export const tandemHubAbi = [
         ]
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -639,7 +639,7 @@ export const tandemHubAbi = [
     "name": "previewDeposit",
     "inputs": [
       {
-        "name": "",
+        "name": "assets",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -651,14 +651,14 @@ export const tandemHubAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
     "name": "previewRedeem",
     "inputs": [
       {
-        "name": "",
+        "name": "shares",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -670,19 +670,19 @@ export const tandemHubAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
     "name": "queueAt",
     "inputs": [
       {
-        "name": "",
+        "name": "dstChainId",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "",
+        "name": "index",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -694,14 +694,14 @@ export const tandemHubAbi = [
         "internalType": "bytes32"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
     "name": "queueLength",
     "inputs": [
       {
-        "name": "",
+        "name": "dstChainId",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -713,31 +713,31 @@ export const tandemHubAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
     "name": "quote",
     "inputs": [
       {
-        "name": "",
+        "name": "srcChainId",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "",
+        "name": "dstChainId",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "",
+        "name": "amount",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "",
+        "name": "q",
         "type": "tuple",
         "internalType": "struct Quote",
         "components": [
@@ -779,14 +779,14 @@ export const tandemHubAbi = [
         ]
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
     "name": "react",
     "inputs": [
       {
-        "name": "",
+        "name": "log_",
         "type": "tuple",
         "internalType": "struct IReactive.LogRecord",
         "components": [
@@ -861,17 +861,17 @@ export const tandemHubAbi = [
     "name": "registerSpoke",
     "inputs": [
       {
-        "name": "",
+        "name": "chainId",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "",
+        "name": "spoke",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "",
+        "name": "weightBps",
         "type": "uint16",
         "internalType": "uint16"
       }
@@ -903,14 +903,14 @@ export const tandemHubAbi = [
       }
     ],
     "outputs": [],
-    "stateMutability": "nonpayable"
+    "stateMutability": "pure"
   },
   {
     "type": "function",
     "name": "setOwner",
     "inputs": [
       {
-        "name": "",
+        "name": "owner_",
         "type": "address",
         "internalType": "address"
       }
@@ -923,7 +923,7 @@ export const tandemHubAbi = [
     "name": "setParams",
     "inputs": [
       {
-        "name": "",
+        "name": "params_",
         "type": "tuple",
         "internalType": "struct HubParams",
         "components": [
@@ -1033,7 +1033,7 @@ export const tandemHubAbi = [
     "name": "setPaused",
     "inputs": [
       {
-        "name": "",
+        "name": "paused_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -1046,12 +1046,12 @@ export const tandemHubAbi = [
     "name": "setRoutePaused",
     "inputs": [
       {
-        "name": "",
+        "name": "chainId",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "",
+        "name": "paused_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -1064,12 +1064,12 @@ export const tandemHubAbi = [
     "name": "setWeights",
     "inputs": [
       {
-        "name": "",
+        "name": "chainIds_",
         "type": "uint256[]",
         "internalType": "uint256[]"
       },
       {
-        "name": "",
+        "name": "weightsBps",
         "type": "uint16[]",
         "internalType": "uint16[]"
       }
@@ -1107,7 +1107,7 @@ export const tandemHubAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -1127,12 +1127,12 @@ export const tandemHubAbi = [
     "name": "withdrawReact",
     "inputs": [
       {
-        "name": "",
+        "name": "to",
         "type": "address",
         "internalType": "address payable"
       },
       {
-        "name": "",
+        "name": "amount",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1145,7 +1145,7 @@ export const tandemHubAbi = [
     "name": "withdrawals",
     "inputs": [
       {
-        "name": "",
+        "name": "requestId",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -1189,7 +1189,7 @@ export const tandemHubAbi = [
         ]
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "event",

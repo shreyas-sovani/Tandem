@@ -1032,7 +1032,15 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deps:** D-3.
 - **Deliverables:** `deployments/testnet.json` (incl. `web.url`, added once G-5 is live); `pnpm abi:sync`.
 - **Success:** the SDK `loadDeployments()` validates; CI drift check clean.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-OPS — 2026-11-21 — `loadDeployments()` accepts `deployments/testnet.json` — evidence: version 1, network testnet, 19 hubParams, five live addresses, pinned proxies and clocks; `pnpm abi:sync` refreshed hub and spoke ABIs · owner-verified 2026-11-21
+  - `WriteDeployments` wrote `deployments/testnet.json` with no broadcast. One-off vitest: `loadDeployments()` and `parseDeployments()` accepted it (1 passed). version 1, network `testnet`, 19 `hubParams`.
+  - Hub `0xcD9cB9C32c84D12c8aC6c3B6b99ADa0e7113885A` owner `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`. Deploy receipt `0x156e2acf63cb730bd9b1c5432cc42076bd2d12641f1b0743b86a3298f1609f2a` status `0x1` block `0x86dc1b` (8838171). On-chain `owner()` matches.
+  - Base tUSDC `0xbA95EaA5d0d2D82A144231c34ADDFCf91c456Cf0`, token receipt `0x2f096ede0972fd350b3dbb95c75881ec510eea6d5ac25d6510e95040ed2468d2` status `0x1` block `0x3a9364a`. Spoke `0xA2a49c3C39AEc9c45D47D54006A3466B202b16f9`, receipt `0x3a28125215e38800eda2c0b743a2b67b5a6319715ab00cccfe5da0a84a5d0c9e` status `0x1` block `0x3a93b4a` (61422410).
+  - Unichain tUSDC `0xf0C4E5217fd4c57b881Bc6841d1A15260960af45`, token receipt `0x86b191912626457d4f52ab8608c311c7a60e56529e87dc92c98d85b5195d65c8` status `0x1` block `0x412fea1`. Spoke `0x483F26FA0a2470B90f7cBe37D95Ae0223837D726`, receipt `0x235856a66d5f2f41a4597cd66ef466b563e504e94991e49b92726a1c7e81d704` status `0x1` block `0x412ff9a` (68353946).
+  - Pins: Base callback proxy `0x476F44b11F5C942c58f4c8E3d0300E5710743585`, Base ms clock `0x4200000000000000000000000000000000000030`, Unichain callback proxy `0x775c9B990ADe401060B78D0e98684eEf8d2466C1`, Unichain ms clock `0x0000000000000000000000000000000000000000`.
+  - `deployedAt` `2026-11-20T20:34:42Z` from lock `0x6f3b6bb986299dc3adfd27835c3a402217f610ab7325ff06215a45da4dc69140` status `0x1` block `0x86de30` timestamp 1795206882. `gitCommit` `de7f7a6`. `web.url` `https://example.com`.
+  - `pnpm abi:sync` wrote 4 ABI files. `tandemHub.ts` and `tandemSpoke.ts` changed. `erc20.ts` and `msClock.ts` stayed the same. A second `pnpm abi:sync` matched those bytes.
+  - Owner recheck 2026-11-21: `loadDeployments()` accepted the file (version 1, 19 hubParams, the five live addresses). `pnpm --filter @tandem/sdk test` "44 passed". Another `pnpm abi:sync` left that same hub and spoke diff.
 
 #### D-5 · Contract verification
 - **Obj:** Judges can read the source.
