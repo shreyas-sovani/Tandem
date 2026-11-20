@@ -424,7 +424,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** balances verified.
 - **Failure:** key committed or pasted into chat.
 - **Verify:** `cast balance $DEPLOYER --rpc-url $LASNA_RPC_URL` (≥ 2e18); same for Base Sepolia (≥ 2e16).
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — HUMAN — 2026-11-21 — deployer `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A` holds lREACT and Base Sepolia ETH above the spike floors — evidence: `cast balance` Lasna `177749506288000000000` and Base Sepolia `1019709718781889176` · owner-verified 2026-11-21
 
 #### OPS-2 · Full funding (lREACT and ETH)
 - **Obj:** Deployment, campaign, and ≈ 4 weeks of judge use.
