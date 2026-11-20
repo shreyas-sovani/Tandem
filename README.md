@@ -29,7 +29,7 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Omni probe | Three live Base Sepolia loops in 1.0–1.6 s. A 100k-gas callback reverts `InsufficientGas` |
 | Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`. Hub holds 149.81 lREACT after the 150 lREACT deploy |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on a hosted URL (`web.url` is still `https://example.com`) |
-| Testnet | Live and registry-locked. Addresses are in `deployments/testnet.json`. Both 1 tUSDC smokes filled. All five contracts are Sourcify exact matches. No hosted URL yet |
+| Testnet | Live and registry-locked. Addresses are in `deployments/testnet.json`. Both 1 tUSDC smokes filled. All five contracts are Sourcify exact matches. Live `gasSettle` is 185467; the file still has the constructor value 150000. No hosted URL yet |
 
 ## Repository map
 
