@@ -814,7 +814,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deps:** B-2.
 - **Success:** QA-1 `RefundFlow` and `PokeRecovery` pass (incl. attempts saturation at 255, the H12 stub, and a late `OrderOpened` arriving after a stub).
 - **Failure:** a refund requested with `attempts > 0` without a destination-final non-fill.
-- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-20 — void, ack, poke, and H12 stubs recover without a second reservation; attempts saturate at 255 — evidence: `forge test --match-contract 'RefundFlow|PokeRecovery' --out out-owner --cache-path cache-owner` "20 passed, 0 failed"; regression `VerifiedFlow|InstantFlow|QueueFlow|HubCore` "31 passed, 0 failed" · owner-verified 2026-11-20
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-20 — void, ack, poke, and H12 stubs recover without a second reservation; attempts saturate at 255 — evidence: `forge test --match-contract 'RefundFlow|PokeRecovery' --out out-owner --cache-path cache-owner` "20 passed, 0 failed"; regression `VerifiedFlow|InstantFlow|QueueFlow|HubCore` "31 passed, 0 failed" · owner-verified 2026-11-20 06ac78f
   - Staleness 2026-11-20: documentation `0ac3064f8a56760e67aec75abf67f485f7859698` and reactive-lib-omni `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8` match the §3.1 pins. No doc drift.
   - (prev FAIL: H7 asserted source Open and Settled after the same pump). Owner removed the Open assert. H7 still checks the user was not refunded, the fill tx is unknown, and the source is Settled. `_finalizeFilled` requests settle in that pump.
   - RefundFlow 15/0. PokeRecovery 5/0, including attempts saturation at 255 and H10c settle recovery. H9c passes with `dropConfirm`.
@@ -840,7 +840,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deliverables:** the listed test files. They may fail until B-2..B-6 land. Traceability goes as status bullets mapping every PRD §15.2 case and every H1..H12 row to test names (compact: `H5 → RefundFlow.test_fillRejected_pausesRouteAndRefunds`).
 - **Success:** 100 % mapped; all pass after B-6.
 - **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
-- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — recovery suites green after B-5; LP deposits and remaining admin wait on B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "69 passed, 24 failed" (93) · owner-rechecked 2026-11-20
+- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — recovery suites green after B-5; LP deposits and remaining admin wait on B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "69 passed, 24 failed" (93) · owner-rechecked 2026-11-20 06ac78f
   - InstantFlow 5/0. QueueFlow 14/0. VerifiedFlow 3/0. RefundFlow 15/0. PokeRecovery 5/0.
   - HubRouting 18/3. Confirm, void, ack, and FillPending poke pass. The three failures are withdrawal topics (B-6 / B-9).
   - HubAdmin 8/11: `setPaused` / `setRoutePaused` pass. `adminResend` rejects a stranger; the same test still hits `NotImplemented` on `adminResendWithdrawal`. Other admin paths are still B-6.
