@@ -27,9 +27,9 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Pre-deploy review | No open Critical or High. One Medium: unbounded `reannounceDeposit` can keep writing hub storage |
 | Deploy scripts | Local three-chain dry run through `lockRegistry`. Deployer is funded |
 | Omni probe | Three live Base Sepolia loops in 1.0–1.6 s. A 100k-gas callback reverts `InsufficientGas` |
-| Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`: 177.75 lREACT, 1.02 Base Sepolia ETH, 0.50 Unichain Sepolia ETH |
-| Web | Mock shell + bridge/pool/judge panel; live wiring waits on deploy |
-| Testnet deploy / hosted URL | Not live |
+| Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`. Hub holds 149.81 lREACT after the 150 lREACT deploy |
+| Web | Mock shell + bridge/pool/judge panel; live wiring waits on the deployments file |
+| Testnet | Live and registry-locked. Hub `0xcD9cB9C32c84D12c8aC6c3B6b99ADa0e7113885A`. Both 1 tUSDC smokes filled. No hosted URL yet |
 
 ## Repository map
 
