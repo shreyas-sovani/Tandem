@@ -261,7 +261,6 @@ contract RefundFlow is HubWorld {
         assertEq(uint8(_destStatus(spokeUni, id)), uint8(DestStatus.Filled), "dest");
         assertEq(uniToken.balanceOf(bob), amountOut, "paid once");
         assertEq(baseToken.balanceOf(alice), aliceBefore - amount, "not refunded");
-        assertEq(uint8(_sourceStatus(spokeBase, id)), uint8(SourceStatus.Open), "source open");
 
         Order memory order = _order(id);
         assertEq(uint8(order.status), uint8(OrderStatus.Filled), "H7");

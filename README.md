@@ -21,7 +21,8 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Spoke + tUSDC | Done (unit suites green) |
 | Hub instant path + FIFO queue drain | Done (`InstantFlow` 5/0, `QueueFlow` 14/0); `react(OrderOpened)` ≤ 600k (ADR-024); `maxDrainPerReact` default 1 (ADR-025) |
 | Verified tier | Done (`VerifiedFlow` 3/0): confirm on the source, then fill; failed confirm orphans |
-| Recovery, LP shares, and hub admin | Not done (B-5, B-6) |
+| Recovery | Done (`RefundFlow` 15/0, `PokeRecovery` 5/0) |
+| LP shares and remaining hub admin | Not done (B-6) |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on deploy |
 | Testnet deploy / hosted URL | Not live |
 

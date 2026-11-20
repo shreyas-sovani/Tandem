@@ -8,6 +8,7 @@ import {ITandemHub} from "../interfaces/ITandemHub.sol";
 import {ITandemSpoke} from "../interfaces/ITandemSpoke.sol";
 import {FeeMath} from "../libraries/FeeMath.sol";
 import {
+    AckStatus,
     ChainLedger,
     HubParams,
     Order,
@@ -18,8 +19,8 @@ import {
     Tier
 } from "../types/TandemTypes.sol";
 
-/// @notice Lasna hub. Instant fill (B-2), FIFO drain (B-3), and the verified tier (B-4) are live.
-///         Recovery and LP shares stay unfinished.
+/// @notice Lasna hub. Instant fill, FIFO drain, the verified tier, and recovery are live.
+///         LP shares stay unfinished.
 contract TandemHub is AbstractReactive, ITandemHub {
     error NotImplemented();
 
@@ -140,8 +141,14 @@ contract TandemHub is AbstractReactive, ITandemHub {
         if (!paused_) _drainQueue(chainId);
     }
 
-    function adminResend(bytes32) external pure {
-        revert NotImplemented();
+    /// @dev H10 / H10c with no `retryAfter` guard. Does not drain a queued order (that is H10b).
+    function adminResend(bytes32 orderId) external onlyOwner {
+        Order storage order = _orders[orderId];
+        if (order.status == OrderStatus.Filled) {
+            _requestSettle(order.srcChainId, _ledger[order.srcChainId].spoke, orderId);
+            return;
+        }
+        _resendStage(orderId);
     }
 
     function adminResendWithdrawal(bytes32) external pure {
@@ -274,11 +281,11 @@ contract TandemHub is AbstractReactive, ITandemHub {
             return _observedTail(log_.data);
         }
         if (topic0 == uint256(ITandemSpoke.OrderVoided.selector)) {
-            _onVoided(bytes32(log_.topic1));
+            _onVoided(bytes32(log_.topic1), log_.data);
             return (true, false, 0);
         }
         if (topic0 == uint256(ITandemSpoke.FillAck.selector)) {
-            _onAck(bytes32(log_.topic1));
+            _onAck(bytes32(log_.topic1), log_.data);
             return (true, false, 0);
         }
         if (topic0 == uint256(ITandemSpoke.OrderRefunded.selector)) {
@@ -287,7 +294,7 @@ contract TandemHub is AbstractReactive, ITandemHub {
         }
         if (topic0 == uint256(ITandemSpoke.RefundFailed.selector)) return (true, false, 0);
         if (topic0 == uint256(ITandemSpoke.RefundRequested.selector)) {
-            _onRefundRequested(bytes32(log_.topic1));
+            _onRefundRequested(bytes32(log_.topic1), log_.chainId);
             return (true, false, 0);
         }
         if (topic0 == uint256(ITandemSpoke.OrderPoked.selector)) {
@@ -444,6 +451,15 @@ contract TandemHub is AbstractReactive, ITandemHub {
         _drainQueue(src);
     }
 
+    /// @dev H5 / H6 / H7b. Reservation ends here; the refund is the destination-final non-fill.
+    function _finalizeVoided(bytes32 id, Reason reason) internal {
+        uint256 dst = _orders[id].dstChainId;
+        _releaseReservation(id);
+        _requestRefund(id, reason);
+        _drainQueue(dst);
+    }
+
+    /// @dev First fill and H10 resend. Attempts saturate at 255. Does not reserve.
     function _requestFill(bytes32 id) internal {
         Order storage order = _orders[id];
         if (order.attempts < 255) order.attempts += 1;
@@ -462,6 +478,20 @@ contract TandemHub is AbstractReactive, ITandemHub {
                 uint256(order.amountOut),
                 order.deadline
             )
+        );
+    }
+
+    function _requestVoid(bytes32 id, Reason reason) internal {
+        Order storage order = _orders[id];
+        order.reason = reason;
+        order.lastActionAt = uint64(block.timestamp);
+        order.status = OrderStatus.VoidPending;
+        emit VoidRequested(id, uint8(reason));
+        _callback(
+            order.dstChainId,
+            _ledger[order.dstChainId].spoke,
+            _params.gasVoid,
+            abi.encodeWithSelector(ITandemSpoke.voidOrder.selector, address(0), id, uint8(reason))
         );
     }
 
@@ -778,12 +808,40 @@ contract TandemHub is AbstractReactive, ITandemHub {
         order.status = OrderStatus.Orphaned;
     }
 
-    /// @dev B-5 recovery (H5–H10, H12). No-ops; they must not revert.
-    function _onFillRejected(bytes32) internal {}
+    /// @dev H5. Event reason is ignored; a destination rejection is terminal insufficient liquidity.
+    function _onFillRejected(bytes32 id) internal {
+        Order storage order = _orders[id];
+        OrderStatus status = order.status;
+        if (status != OrderStatus.FillPending && status != OrderStatus.VoidPending) return;
+        uint256 dst = order.dstChainId;
+        _ledger[dst].paused = true;
+        emit RoutePaused(dst, true, uint8(Reason.InsufficientLiquidity));
+        _finalizeVoided(id, Reason.InsufficientLiquidity);
+    }
 
-    function _onVoided(bytes32) internal {}
+    /// @dev H6. `data` is `(uint8 reason)`. A short or out-of-range word is a no-op.
+    function _onVoided(bytes32 id, bytes calldata data) internal {
+        OrderStatus status = _orders[id].status;
+        if (status != OrderStatus.FillPending && status != OrderStatus.VoidPending) return;
+        (bool ok, Reason reason) = _decodedReason(data);
+        if (!ok) return;
+        _finalizeVoided(id, reason);
+    }
 
-    function _onAck(bytes32) internal {}
+    /// @dev H7 / H7b. `data` is `(uint8 status, uint256 amountOut)`. Other statuses are ignored.
+    function _onAck(bytes32 id, bytes calldata data) internal {
+        Order storage order = _orders[id];
+        OrderStatus status = order.status;
+        if (status != OrderStatus.FillPending && status != OrderStatus.VoidPending) return;
+        if (data.length < 64) return;
+        uint256 ack = _word(data);
+        if (ack == uint256(AckStatus.AlreadyFilled)) {
+            _finalizeFilled(id, 0, 0);
+        } else if (ack == uint256(AckStatus.AlreadyVoided)) {
+            Reason reason = order.reason == Reason.None ? Reason.Expired : order.reason;
+            _finalizeVoided(id, reason);
+        }
+    }
 
     /// @dev H8. Completes a RefundPending order when the source spoke reports refunded.
     function _onRefunded(IReactive.LogRecord calldata log_) internal {
@@ -803,20 +861,90 @@ contract TandemHub is AbstractReactive, ITandemHub {
         emit OrderRefundObserved(id, log_.txHash);
     }
 
-    /// @dev H9 for Queued. Other RefundRequested branches are B-5.
-    function _onRefundRequested(bytes32 id) internal {
+    /// @dev H9 / H9b / H9c / H9d, and H12 when the hub never saw the order.
+    function _onRefundRequested(bytes32 id, uint256 srcChainId) internal {
         Order storage order = _orders[id];
-        if (order.status != OrderStatus.Queued) return;
-        _removeFromQueue(id);
+        OrderStatus status = order.status;
+        if (status == OrderStatus.None) {
+            _openRefundStub(id, srcChainId);
+            return;
+        }
+        if (status == OrderStatus.Queued) {
+            _removeFromQueue(id);
+            _requestRefund(id, Reason.UserRequested);
+            return;
+        }
+        if (!_retryElapsed(order)) return;
+        if (status == OrderStatus.FillPending) {
+            _requestVoid(id, Reason.Expired);
+            return;
+        }
+        if (status == OrderStatus.AwaitingConfirm) {
+            _requestRefund(id, Reason.UserRequested);
+            return;
+        }
+        if (status == OrderStatus.VoidPending || status == OrderStatus.RefundPending) {
+            _resendStage(id);
+        }
+    }
+
+    /// @dev H10b has no staleness guard. H10c neither. H10 resends only after `retryAfter`.
+    function _onPoked(bytes32 id) internal {
+        Order storage order = _orders[id];
+        OrderStatus status = order.status;
+        if (status == OrderStatus.Queued) {
+            _drainQueue(order.dstChainId);
+            return;
+        }
+        if (status == OrderStatus.Filled) {
+            _requestSettle(order.srcChainId, _ledger[order.srcChainId].spoke, id);
+            return;
+        }
+        if (!_retryElapsed(order)) return;
+        _resendStage(id);
+    }
+
+    /// @dev H12. No escrow and no fill. A later `OrderOpened` is H1′ because status is not None.
+    function _openRefundStub(bytes32 id, uint256 srcChainId) internal {
+        if (srcChainId > type(uint64).max) return;
+        Order storage order = _orders[id];
+        order.srcChainId = uint64(srcChainId);
+        order.status = OrderStatus.RefundPending;
+        order.unescrowed = true;
+        order.reason = Reason.UserRequested;
+        order.acceptedAt = uint64(block.timestamp);
+        _addActive(id);
         _requestRefund(id, Reason.UserRequested);
     }
 
-    /// @dev H10b for Queued. FillPending / other poke recovery is B-5.
-    function _onPoked(bytes32 id) internal {
-        Order storage order = _orders[id];
-        if (order.status == OrderStatus.Queued) {
-            _drainQueue(order.dstChainId);
+    /// @dev Re-sends the current stage. Fill resend does not take a new reservation.
+    function _resendStage(bytes32 id) internal {
+        OrderStatus status = _orders[id].status;
+        if (status == OrderStatus.AwaitingConfirm) {
+            _requestConfirm(id);
+        } else if (status == OrderStatus.FillPending) {
+            _requestFill(id);
+        } else if (status == OrderStatus.VoidPending) {
+            _requestVoid(id, _orders[id].reason);
+        } else if (status == OrderStatus.RefundPending) {
+            _requestRefund(id, _orders[id].reason);
         }
+    }
+
+    function _retryElapsed(Order storage order) internal view returns (bool) {
+        return block.timestamp >= uint256(order.lastActionAt) + uint256(_params.retryAfter);
+    }
+
+    function _decodedReason(bytes calldata data) internal pure returns (bool ok, Reason reason) {
+        if (data.length < 32) return (false, Reason.None);
+        uint256 word = _word(data);
+        if (word > uint256(type(Reason).max)) return (false, Reason.None);
+        ok = true;
+        reason = Reason(uint8(word));
+    }
+
+    function _word(bytes calldata data) internal pure returns (uint256 word) {
+        word = abi.decode(data[:32], (uint256));
     }
 
     /// @dev Credits `poolBalance` only. Share minting is B-6; the instant path prices off the pool.

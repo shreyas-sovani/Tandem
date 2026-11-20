@@ -805,7 +805,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - Staleness 2026-11-20: documentation `0ac3064f8a56760e67aec75abf67f485f7859698` and reactive-lib-omni `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8` match the §3.1 pins. No doc drift.
   - H1b `_requestConfirm`: `lastActionAt`, `AwaitingConfirm`, `ConfirmRequested`, source callback `confirmOrder(address(0), id)` with `gasConfirm`. H2 calls `_tryFillOrQueue(id, false)` only from `AwaitingConfirm` and does not bump `attempts`. H3 releases `escrow[src]`, sets `completedAt`, drops the active entry, emits `OrderOrphaned`, status `Orphaned`; no fill, queue, or refund.
   - `amount == instantCap` stays Instant. `OrderRefunded` while `AwaitingConfirm` is still ignored by `_onRefunded`.
-  - Confirm-setup follow-up: `_awaitingConfirm` and H9c now `pump(fifo(), drop())` with `dropConfirm`, matching VerifiedFlow H3. Owner recheck: the two HubRouting confirm tests passed; H9c gets past `AwaitingConfirm` and fails later at `reason: 0 != 7` (`UserRequested`), which is B-5.
+  - Confirm-setup follow-up: `_awaitingConfirm` and H9c now `pump(fifo(), drop())` with `dropConfirm`, matching VerifiedFlow H3. The two HubRouting confirm tests pass. H9c passes after B-5.
 
 #### B-5 · Refund, void, ack, poke, settle, H12 stubs
 - **Obj:** Recovery, and the safety rule H-INV-1.
@@ -814,7 +814,14 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deps:** B-2.
 - **Success:** QA-1 `RefundFlow` and `PokeRecovery` pass (incl. attempts saturation at 255, the H12 stub, and a late `OrderOpened` arriving after a stub).
 - **Failure:** a refund requested with `attempts > 0` without a destination-final non-fill.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-20 — void, ack, poke, and H12 stubs recover without a second reservation; attempts saturate at 255 — evidence: `forge test --match-contract 'RefundFlow|PokeRecovery' --out out-owner --cache-path cache-owner` "20 passed, 0 failed"; regression `VerifiedFlow|InstantFlow|QueueFlow|HubCore` "31 passed, 0 failed" · owner-verified 2026-11-20
+  - Staleness 2026-11-20: documentation `0ac3064f8a56760e67aec75abf67f485f7859698` and reactive-lib-omni `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8` match the §3.1 pins. No doc drift.
+  - (prev FAIL: H7 asserted source Open and Settled after the same pump). Owner removed the Open assert. H7 still checks the user was not refunded, the fill tx is unknown, and the source is Settled. `_finalizeFilled` requests settle in that pump.
+  - RefundFlow 15/0. PokeRecovery 5/0, including attempts saturation at 255 and H10c settle recovery. H9c passes with `dropConfirm`.
+  - Regression `forge test --match-contract 'VerifiedFlow|InstantFlow|QueueFlow|HubCore' --out out-contracts --cache-path cache-contracts` "31 passed, 0 failed".
+  - HubRouting topic subset (FillRejected, OrderVoided, FillAck, OrderPoked, RefundRequested, confirm, unlisted) "10 passed, 0 failed".
+  - H5 pauses the destination and refunds `InsufficientLiquidity`. H6/H7b `_finalizeVoided` releases, refunds, and drains dst. H9b voids `Expired` and keeps the reservation. H9d/H10 resend the current stage after `retryAfter` (30s). H10c and `adminResend` have no `retryAfter` guard. Attempts saturate at 255. H12 stub is unescrowed; a late `OrderOpened` stays ignored.
+  - `dropConfirm = true` was already in `RefundFlow.test_H9c` and `HubRouting._awaitingConfirm`. Left in place. H9c passed. `adminResendWithdrawal` is still `NotImplemented` (B-6). No external interface change.
 
 #### B-6 · LP deposits/shares, drift observation, admin, views
 - **Obj:** The unified LP pool, operational controls, and the full read surface for the app and bench.
@@ -833,11 +840,11 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deliverables:** the listed test files. They may fail until B-2..B-6 land. Traceability goes as status bullets mapping every PRD §15.2 case and every H1..H12 row to test names (compact: `H5 → RefundFlow.test_fillRejected_pausesRouteAndRefunds`).
 - **Success:** 100 % mapped; all pass after B-6.
 - **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
-- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — VerifiedFlow green after B-4; recovery, LP, and remaining admin still wait on B-5/B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "49 passed, 44 failed" (93) · owner-rechecked 2026-11-20 676ca42
-  - InstantFlow 5/0. QueueFlow 14/0 (FIFO, tombstones, drain bound ADR-025, expired head, H10b, H11 expired). VerifiedFlow 3/0.
-  - HubRouting 11/10 on the 676ca42 run. `OrderConfirmed` and `OrderConfirmFailed` now pass once `_awaitingConfirm` drops the confirm callback (owner recheck 2026-11-20, 2 passed). Void, ack, FillPending poke, and withdrawal topics still fail.
-  - HubAdmin 8/11: `setPaused` / `setRoutePaused` pass; other admin paths still `NotImplemented` (B-6).
-  - RefundFlow 7/8 on the 676ca42 run. H9c now reaches the refund assertion and fails `reason: 0 != 7` until B-5. PokeRecovery 0/5. LpFlow 1/10.
+- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — recovery suites green after B-5; LP deposits and remaining admin wait on B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "69 passed, 24 failed" (93) · owner-rechecked 2026-11-20
+  - InstantFlow 5/0. QueueFlow 14/0. VerifiedFlow 3/0. RefundFlow 15/0. PokeRecovery 5/0.
+  - HubRouting 18/3. Confirm, void, ack, and FillPending poke pass. The three failures are withdrawal topics (B-6 / B-9).
+  - HubAdmin 8/11: `setPaused` / `setRoutePaused` pass. `adminResend` rejects a stranger; the same test still hits `NotImplemented` on `adminResendWithdrawal`. Other admin paths are still B-6.
+  - LpFlow 1/10. The passing case is one-time `LiquidityAdded`. Share minting is still B-6.
   - Traceability: H5 → `RefundFlow.test_H5_*`; H6–H9d/H12 → `RefundFlow.test_H*`; H10/H10c → `PokeRecovery.test_H10*`; H10b/H11/queue → `QueueFlow.test_*`. Not PASS until green after B-6.
 
 #### B-7 · Invariant suite and gas
