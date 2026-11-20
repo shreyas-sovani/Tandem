@@ -451,8 +451,10 @@ contract HubRouting is HubWorld {
 
     function _awaitingConfirm() internal returns (bytes32 id) {
         uint256 amount = uint256(tandemHub.params().instantCap) + 1;
+        dropConfirm = true;
         id = userBridge(BASE_SEPOLIA, alice, UNI_SEPOLIA, bob, amount, 100, _deadline());
-        _pump();
+        pump(fifo(), drop());
+        dropConfirm = false;
         assertEq(uint8(_status(id)), uint8(OrderStatus.AwaitingConfirm), "H1b");
         assertEq(_order(id).attempts, 0);
     }

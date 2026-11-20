@@ -805,7 +805,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - Staleness 2026-11-20: documentation `0ac3064f8a56760e67aec75abf67f485f7859698` and reactive-lib-omni `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8` match the §3.1 pins. No doc drift.
   - H1b `_requestConfirm`: `lastActionAt`, `AwaitingConfirm`, `ConfirmRequested`, source callback `confirmOrder(address(0), id)` with `gasConfirm`. H2 calls `_tryFillOrQueue(id, false)` only from `AwaitingConfirm` and does not bump `attempts`. H3 releases `escrow[src]`, sets `completedAt`, drops the active entry, emits `OrderOrphaned`, status `Orphaned`; no fill, queue, or refund.
   - `amount == instantCap` stays Instant. `OrderRefunded` while `AwaitingConfirm` is still ignored by `_onRefunded`.
-  - Left unchanged, now red: `HubRouting._awaitingConfirm` and `RefundFlow.test_H9c_refundRequestedWhileAwaitingConfirmRefunds` `_pump()` with no `dropConfirm`, so the harness delivers confirm and the order is Filled (4) where they still expect AwaitingConfirm (1). Same three tests: "0 passed, 3 failed". They need `dropConfirm = true` before that pump, as in VerifiedFlow H3. Not edited.
+  - Confirm-setup follow-up: `_awaitingConfirm` and H9c now `pump(fifo(), drop())` with `dropConfirm`, matching VerifiedFlow H3. Owner recheck: the two HubRouting confirm tests passed; H9c gets past `AwaitingConfirm` and fails later at `reason: 0 != 7` (`UserRequested`), which is B-5.
 
 #### B-5 · Refund, void, ack, poke, settle, H12 stubs
 - **Obj:** Recovery, and the safety rule H-INV-1.
@@ -835,9 +835,9 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
 - [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — VerifiedFlow green after B-4; recovery, LP, and remaining admin still wait on B-5/B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "49 passed, 44 failed" (93) · owner-rechecked 2026-11-20 676ca42
   - InstantFlow 5/0. QueueFlow 14/0 (FIFO, tombstones, drain bound ADR-025, expired head, H10b, H11 expired). VerifiedFlow 3/0.
-  - HubRouting 11/10: foreign/unknown/malformed, chain id `0` / `address(0)`, `OrderOpened`, `OrderFilled`, `OrderRefunded` (H8), Queued `RefundRequested` (H9), `RefundFailed`, one-time `LiquidityAdded`. Confirm setup still pumps without `dropConfirm` (order is Filled before the routed event). Void, ack, FillPending poke, and withdrawal topics still fail.
+  - HubRouting 11/10 on the 676ca42 run. `OrderConfirmed` and `OrderConfirmFailed` now pass once `_awaitingConfirm` drops the confirm callback (owner recheck 2026-11-20, 2 passed). Void, ack, FillPending poke, and withdrawal topics still fail.
   - HubAdmin 8/11: `setPaused` / `setRoutePaused` pass; other admin paths still `NotImplemented` (B-6).
-  - RefundFlow 7/8. H9c fails at the AwaitingConfirm setup for the same missing `dropConfirm`; the refund itself is still B-5. PokeRecovery 0/5. LpFlow 1/10.
+  - RefundFlow 7/8 on the 676ca42 run. H9c now reaches the refund assertion and fails `reason: 0 != 7` until B-5. PokeRecovery 0/5. LpFlow 1/10.
   - Traceability: H5 → `RefundFlow.test_H5_*`; H6–H9d/H12 → `RefundFlow.test_H*`; H10/H10c → `PokeRecovery.test_H10*`; H10b/H11/queue → `QueueFlow.test_*`. Not PASS until green after B-6.
 
 #### B-7 · Invariant suite and gas

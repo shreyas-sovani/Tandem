@@ -178,8 +178,10 @@ contract RefundFlow is HubWorld {
     function test_H9c_refundRequestedWhileAwaitingConfirmRefunds() public {
         uint256 amount = uint256(tandemHub.params().instantCap) + 1;
         uint64 deadline = _deadlineAfter(120);
+        dropConfirm = true;
         bytes32 id = userBridge(BASE_SEPOLIA, alice, UNI_SEPOLIA, bob, amount, 100, deadline);
-        _pump();
+        pump(fifo(), drop());
+        dropConfirm = false;
         assertEq(uint8(_status(id)), uint8(OrderStatus.AwaitingConfirm), "H1b");
         assertEq(_order(id).attempts, 0);
 
