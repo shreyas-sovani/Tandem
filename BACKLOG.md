@@ -801,7 +801,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deps:** B-2.
 - **Success:** QA-1 `VerifiedFlow` passes.
 - **Failure:** a fill before `OrderConfirmed`.
-- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-20 — verified orders request source `confirmOrder` and fill only after `OrderConfirmed`; `OrderConfirmFailed` orphans with escrow cleared and attempts 0 — evidence: `forge test --match-contract VerifiedFlow --out out-contracts --cache-path cache-contracts` "3 passed, 0 failed"; regression `InstantFlow|QueueFlow|HubCore` "28 passed, 0 failed" · owner-verified 2026-11-20
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-20 — verified orders request source `confirmOrder` and fill only after `OrderConfirmed`; `OrderConfirmFailed` orphans with escrow cleared and attempts 0 — evidence: `forge test --match-contract VerifiedFlow --out out-contracts --cache-path cache-contracts` "3 passed, 0 failed"; regression `InstantFlow|QueueFlow|HubCore` "28 passed, 0 failed" · owner-verified 2026-11-20 676ca42
   - Staleness 2026-11-20: documentation `0ac3064f8a56760e67aec75abf67f485f7859698` and reactive-lib-omni `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8` match the §3.1 pins. No doc drift.
   - H1b `_requestConfirm`: `lastActionAt`, `AwaitingConfirm`, `ConfirmRequested`, source callback `confirmOrder(address(0), id)` with `gasConfirm`. H2 calls `_tryFillOrQueue(id, false)` only from `AwaitingConfirm` and does not bump `attempts`. H3 releases `escrow[src]`, sets `completedAt`, drops the active entry, emits `OrderOrphaned`, status `Orphaned`; no fill, queue, or refund.
   - `amount == instantCap` stays Instant. `OrderRefunded` while `AwaitingConfirm` is still ignored by `_onRefunded`.
@@ -833,7 +833,7 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deliverables:** the listed test files. They may fail until B-2..B-6 land. Traceability goes as status bullets mapping every PRD §15.2 case and every H1..H12 row to test names (compact: `H5 → RefundFlow.test_fillRejected_pausesRouteAndRefunds`).
 - **Success:** 100 % mapped; all pass after B-6.
 - **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
-- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — VerifiedFlow green after B-4; recovery, LP, and remaining admin still wait on B-5/B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "49 passed, 44 failed" (93) · owner-rechecked 2026-11-20
+- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — VerifiedFlow green after B-4; recovery, LP, and remaining admin still wait on B-5/B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "49 passed, 44 failed" (93) · owner-rechecked 2026-11-20 676ca42
   - InstantFlow 5/0. QueueFlow 14/0 (FIFO, tombstones, drain bound ADR-025, expired head, H10b, H11 expired). VerifiedFlow 3/0.
   - HubRouting 11/10: foreign/unknown/malformed, chain id `0` / `address(0)`, `OrderOpened`, `OrderFilled`, `OrderRefunded` (H8), Queued `RefundRequested` (H9), `RefundFailed`, one-time `LiquidityAdded`. Confirm setup still pumps without `dropConfirm` (order is Filled before the routed event). Void, ack, FillPending poke, and withdrawal topics still fail.
   - HubAdmin 8/11: `setPaused` / `setRoutePaused` pass; other admin paths still `NotImplemented` (B-6).
