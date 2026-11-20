@@ -12,7 +12,7 @@ A user escrows tUSDC (`TandemTestUSD`) on one spoke. The hub on Lasna prices the
 Base Sepolia TandemSpoke ──events──▶ Lasna TandemHub ──callbacks──▶ Unichain Sepolia TandemSpoke
 ```
 
-## Current build (2026-11-20)
+## Current build (2026-11-21)
 
 Live status is tracked in `BACKLOG.md`. Snapshot:
 
@@ -28,8 +28,8 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Deploy scripts | Local three-chain dry run through `lockRegistry`. Deployer is funded |
 | Omni probe | Three live Base Sepolia loops in 1.0–1.6 s. A 100k-gas callback reverts `InsufficientGas` |
 | Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`. Hub holds 149.81 lREACT after the 150 lREACT deploy |
-| Web | Mock shell + bridge/pool/judge panel; live wiring waits on the deployments file |
-| Testnet | Live and registry-locked. Addresses are in `deployments/testnet.json`. Both 1 tUSDC smokes filled. No hosted URL yet |
+| Web | Mock shell + bridge/pool/judge panel; live wiring waits on a hosted URL (`web.url` is still `https://example.com`) |
+| Testnet | Live and registry-locked. Addresses are in `deployments/testnet.json`. Both 1 tUSDC smokes filled. All five contracts are Sourcify exact matches. No hosted URL yet |
 
 ## Repository map
 
