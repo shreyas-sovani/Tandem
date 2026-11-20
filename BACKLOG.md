@@ -439,7 +439,7 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** balances verified.
 - **Failure:** D-3 blocked by funds.
 - **Verify:** §14.1 balance commands.
-- [x] **Status:** PASS — HUMAN — 2026-11-21 — deployer `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A` holds campaign balances — evidence: Lasna `177749506288000000000` lREACT, Base Sepolia `1019709718781889176`, Unichain Sepolia `500000000000000000`; faucet tx `0xc738b5f1a3a5bf007c0d249588df0dff3916cc7bfa95819589dd0fe9192b0a4f` status `0x1` (1.6 SepETH to `0x9b9BB25f1A81078C544C829c5EB7822d747Cf434`) · owner-verified 2026-11-21
+- [x] **Status:** PASS — HUMAN — 2026-11-21 — deployer `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A` holds campaign balances — evidence: Lasna `177749506288000000000` lREACT, Base Sepolia `1019709718781889176`, Unichain Sepolia `500000000000000000`; faucet tx `0xc738b5f1a3a5bf007c0d249588df0dff3916cc7bfa95819589dd0fe9192b0a4f` status `0x1` (1.6 SepETH to `0x9b9BB25f1A81078C544C829c5EB7822d747Cf434`) · owner-verified 2026-11-21 a8057f8
 
 #### OPS-3 · Questions to the organizers and the Reactive team
 - **Obj:** Resolve eligibility and platform semantics.
