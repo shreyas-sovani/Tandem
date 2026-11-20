@@ -1514,8 +1514,8 @@ The task-level plan (IDs, dependencies, success/failure criteria, verification, 
 | # | Question | Why it matters | Owner / how to resolve | Default if unresolved |
 |---|---|---|---|---|
 | Q1 | May one project be listed in multiple tracks, or may a team submit multiple projects? | EV maximization | Ask in Reactive dev Telegram (`t.me/reactivedevs`) | Submit Tandem to Every Second Counts only |
-| Q2 | Are events/callbacks that occur while a contract is in debt replayed after funding? | Recovery design | Ask Reactive team; test on Lasna by briefly under-funding a probe contract | Assume dropped; rely on poke/CRON |
-| Q3 | Does Reactive guarantee per-origin-chain ordering of delivered events? | Drift check, state guards | Ask; observe in bench logs | Assume no ordering; state guards handle it |
+| Q2 | ~~Are events/callbacks that occur while a contract is in debt replayed after funding?~~ **Resolved 2026-11-21 (SPK-3):** no. Nonces 2–4 were emitted after the probe entered debt and are absent after `depositTo` `0xf5d0664fddb330f568de1e1fc60592607536c9179017abb7581c56b1e90fda52`. Nonce 1, the event that opened the debt, was delivered. | Recovery stays poke/CRON | Lasna probe `0x94E7F1324D87BA28D8Fc556BD5C9be9E598680c0` | Missed events are dropped |
+| Q3 | ~~Does Reactive guarantee per-origin-chain ordering of delivered events?~~ **Observed 2026-11-21 (SPK-3):** nonces 100–109 from one origin transaction, then 200–209 across ten blocks, arrived in that order. One sample is not a guarantee. | Drift check, state guards | Keep state guards | Do not assume ordering |
 | Q4 | Delay between `subscribe` and first delivery | Deployment step 7 | Measure during D-3 | Wait for `rnk_getFilters` + 60 s |
 | Q5 | Will testnet callback proxies be upgraded (R10) during the event, changing fees/overhead? | Gas limits | Monitor `_extraGas` in `bench health` | Re-calibrate if changed |
 | Q6 | Exact Circle Iris v2 sandbox endpoints, fee query, rate limits; CCTP Forwarding Service availability on testnet | F-4, S-2 | Read Circle docs during F-4/S-2 | Skip CCTP comparison if blocked; cite docs (~8 s) instead |

@@ -26,7 +26,7 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Invariant and gas suite | Done (256×50, 0 failures). Worst `react()` is an instant open at 575,537 gas |
 | Pre-deploy review | No open Critical or High. One Medium: unbounded `reannounceDeposit` can keep writing hub storage |
 | Deploy scripts | Local three-chain dry run through `lockRegistry`. Deployer is funded |
-| Omni probe | Three live Base Sepolia loops in 1.0–1.6 s. A 100k-gas callback reverts `InsufficientGas` |
+| Omni probe | Three live Base Sepolia loops in 1.0–1.6 s. A 100k-gas callback reverts `InsufficientGas`. Events emitted while a separate probe was in debt were not replayed |
 | Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`. Hub holds 149.32 lREACT |
 | Bench health | `pnpm bench health` exits 0: debt 0, both spokes drift 0, proxy overhead 80000/50000 |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on a hosted URL (`web.url` is still `https://example.com`) |
