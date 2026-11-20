@@ -912,7 +912,13 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
   - FeeMath and ShareMath edge cases.
 - **Success:** 0 open Critical or High (fixed by owners, each with a regression test; re-checked).
 - **Failure:** the reviewer authored the code under review.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-REVIEW — 2026-11-20 — no open Critical or High; callback auth, fill/refund exclusion, and reservation accounting hold on the committed hub, spokes, and tUSDC — evidence: review of TandemHub.sol, TandemSpoke.sol, TandemTestUSD.sol, FeeMath.sol, ShareMath.sol, AbstractCallback.sol (B-7 0a0f4ba) · owner-verified 2026-11-20
+  - [Medium] contracts/src/spoke/TandemSpoke.sol:156 — one dust deposit can be reannounced with no cooldown or poke cap; each log still runs react and _observeBalance writes storage, so hub lREACT can be drained outside the X9 budget — cap reannounces per deposit and skip storage writes once the deposit is credited
+  - [Low] contracts/src/spoke/TandemSpoke.sol:147 — addLiquidity accepts any amount above 0, so each 1-unit deposit is a hub reaction cheaper than minOrder — reject amounts below minOrder or a dedicated minimum
+  - [Low] contracts/src/hub/TandemHub.sol:452 — a fill proceeds when feeBps <= maxFeeBps even if flatFee (FeeMath.sol:58) charges more than that cap; owner setParams can raise flatFee after the quote — also refund when the total fee exceeds amount * maxFeeBps / 10000
+  - [Low] contracts/src/hub/TandemHub.sol:201 — setOwner accepts address(0) and permanently locks pause, resend, params, and withdrawReact — revert on the zero address, as the spoke does
+  - [Low] contracts/src/spoke/TandemSpoke.sol:230 — fill treats a transfer to the spoke itself as success while the balance does not fall, and the hub still debits poolBalance, freezing amountOut with no skim — void when the recipient is this contract or the balance does not drop by amountOut
+  - [Low] contracts/src/hub/TandemHub.sol:64 — the constructor stores HubParams without the setParams checks, so maxDrainPerReact of 0 or minFeeBps > maxFeeBpsCap can be deployed — run the same InvalidParams checks in the constructor
 
 #### R-2 · Final security, conformance, and messaging review
 - **Obj:** The final deployment equals the reviewed code, the PRD, and honest claims.
