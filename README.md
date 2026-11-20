@@ -22,7 +22,8 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Hub instant path + FIFO queue drain | Done (`InstantFlow` 5/0, `QueueFlow` 14/0); `react(OrderOpened)` ≤ 600k (ADR-024); `maxDrainPerReact` default 1 (ADR-025) |
 | Verified tier | Done (`VerifiedFlow` 3/0): confirm on the source, then fill; failed confirm orphans |
 | Recovery | Done (`RefundFlow` 15/0, `PokeRecovery` 5/0) |
-| LP shares and remaining hub admin | Not done (B-6) |
+| LP deposits and hub admin | Done (`HubAdmin` 19/0; deposit `LpFlow` 3/3). Withdrawals are P1 (B-9) |
+| Invariant and gas suite | Not done (B-7) |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on deploy |
 | Testnet deploy / hosted URL | Not live |
 

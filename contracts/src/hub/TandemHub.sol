@@ -7,6 +7,7 @@ import {ISystemContract} from "@reactive/src/interfaces/ISystemContract.sol";
 import {ITandemHub} from "../interfaces/ITandemHub.sol";
 import {ITandemSpoke} from "../interfaces/ITandemSpoke.sol";
 import {FeeMath} from "../libraries/FeeMath.sol";
+import {ShareMath} from "../libraries/ShareMath.sol";
 import {
     AckStatus,
     ChainLedger,
@@ -19,8 +20,8 @@ import {
     Tier
 } from "../types/TandemTypes.sol";
 
-/// @notice Lasna hub. Instant fill, FIFO drain, the verified tier, and recovery are live.
-///         LP shares stay unfinished.
+/// @notice Lasna hub. Instant fill, FIFO drain, the verified tier, recovery, and LP share credit are live.
+///         Withdrawal release stays unfinished.
 contract TandemHub is AbstractReactive, ITandemHub {
     error NotImplemented();
 
@@ -107,20 +108,50 @@ contract TandemHub is AbstractReactive, ITandemHub {
         emit SpokeRegistered(chainId, spoke, weightBps);
     }
 
-    function deactivateSpoke(uint256) external pure {
-        revert NotImplemented();
+    function deactivateSpoke(uint256 chainId) external onlyOwner {
+        if (registryLocked) revert RegistryLocked();
+        ChainLedger storage ledger = _ledger[chainId];
+        address spoke = ledger.spoke;
+        if (spoke == address(0)) revert UnknownChain();
+        SYSTEM.unsubscribe(
+            chainId, spoke, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE
+        );
+        ledger.active = false;
+        emit SpokeDeactivated(chainId);
     }
 
-    function lockRegistry() external pure {
-        revert NotImplemented();
+    function lockRegistry() external onlyOwner {
+        registryLocked = true;
+        emit RegistryLockedSet();
     }
 
-    function setWeights(uint256[] calldata, uint16[] calldata) external pure {
-        revert NotImplemented();
+    function setWeights(uint256[] calldata chainIds_, uint16[] calldata weightsBps)
+        external
+        onlyOwner
+    {
+        uint256 n = chainIds_.length;
+        if (n != weightsBps.length) revert WeightsInvalid();
+        uint256 sum;
+        for (uint256 i; i < n; ++i) {
+            sum += weightsBps[i];
+        }
+        if (sum != 10_000) revert WeightsInvalid();
+        for (uint256 i; i < n; ++i) {
+            _ledger[chainIds_[i]].weightBps = weightsBps[i];
+        }
     }
 
-    function setParams(HubParams calldata) external pure {
-        revert NotImplemented();
+    function setParams(HubParams calldata params_) external onlyOwner {
+        if (
+            params_.minOrder > params_.instantCap || params_.instantCap > params_.maxOrder
+                || params_.minFeeBps > params_.maxFeeBpsCap || params_.maxFeeBpsCap > 10_000
+                || params_.gasFill < 100_000 || params_.gasVoid < 100_000
+                || params_.gasConfirm < 100_000 || params_.gasRefund < 100_000
+                || params_.gasRelease < 100_000 || params_.gasSettle < 100_000
+                || params_.maxDrainPerReact == 0 || params_.maxDrainPerReact > 10
+        ) revert InvalidParams();
+        _params = params_;
+        emit ParamsSet();
     }
 
     function setPaused(bool paused_) external onlyOwner {
@@ -151,7 +182,8 @@ contract TandemHub is AbstractReactive, ITandemHub {
         _resendStage(orderId);
     }
 
-    function adminResendWithdrawal(bytes32) external pure {
+    /// @dev Owner-only. Release, deny, and remint stay unimplemented.
+    function adminResendWithdrawal(bytes32) external onlyOwner {
         revert NotImplemented();
     }
 
@@ -159,16 +191,21 @@ contract TandemHub is AbstractReactive, ITandemHub {
         revert NotImplemented();
     }
 
-    function withdrawReact(address payable, uint256) external pure {
-        revert NotImplemented();
+    function withdrawReact(address payable to, uint256 amount) external onlyOwner {
+        uint256 balance = address(this).balance;
+        if (amount > balance || balance - amount < 1 ether) revert InvalidParams();
+        (bool ok,) = to.call{value: amount}("");
+        if (!ok) revert InvalidParams();
     }
 
-    function setOwner(address) external pure {
-        revert NotImplemented();
+    function setOwner(address owner_) external onlyOwner {
+        owner = owner_;
+        emit OwnerSet(owner_);
     }
 
-    function coverDebt() external pure {
-        revert NotImplemented();
+    /// @dev Anyone may settle system debt from this contract's balance. Zero debt pays nothing.
+    function coverDebt() external {
+        _coverDebt();
     }
 
     function withdrawals(bytes32 requestId) external view returns (PendingWithdrawal memory) {
@@ -226,12 +263,12 @@ contract TandemHub is AbstractReactive, ITandemHub {
         return sum - pendingWithdrawalAssets;
     }
 
-    function previewDeposit(uint256) external pure returns (uint256) {
-        revert NotImplemented();
+    function previewDeposit(uint256 assets) external view returns (uint256) {
+        return ShareMath.toShares(assets, totalShares, totalAssets());
     }
 
-    function previewRedeem(uint256) external pure returns (uint256) {
-        revert NotImplemented();
+    function previewRedeem(uint256 shares) external view returns (uint256) {
+        return ShareMath.toAssets(shares, totalShares, totalAssets());
     }
 
     function queueLength(uint256 dstChainId) external view returns (uint256) {
@@ -683,9 +720,26 @@ contract TandemHub is AbstractReactive, ITandemHub {
         return Reason.None;
     }
 
-    /// @dev Persisting the cursor is two cold stores (~46k). Left empty so instant `react` stays
-    ///      within the 600k cap. Drift stays advisory and is not updated here.
-    function _observeBalance(uint256, uint256, uint256, uint256) internal {}
+    /// @dev Advisory only. A cursor that is not strictly newer is ignored, and this never reverts.
+    function _observeBalance(
+        uint256 chainId,
+        uint256 spokeBalance,
+        uint256 blockNumber,
+        uint256 logIndex
+    ) internal {
+        ChainLedger storage ledger = _ledger[chainId];
+        uint64 storedBlock = ledger.lastObservedBlock;
+        uint32 storedIndex = ledger.lastObservedLogIndex;
+        if (blockNumber < storedBlock || (blockNumber == storedBlock && logIndex <= storedIndex)) {
+            return;
+        }
+        if (blockNumber > type(uint64).max || logIndex > type(uint32).max) return;
+        ledger.lastObservedBlock = uint64(blockNumber);
+        ledger.lastObservedLogIndex = uint32(logIndex);
+        ledger.lastObservedBalance = spokeBalance;
+        uint256 expected = ledger.poolBalance + ledger.escrow;
+        if (spokeBalance < expected) emit DriftObserved(chainId, expected, spokeBalance);
+    }
 
     function _writeOrder(
         bytes32 id,
@@ -947,14 +1001,19 @@ contract TandemHub is AbstractReactive, ITandemHub {
         word = abi.decode(data[:32], (uint256));
     }
 
-    /// @dev Credits `poolBalance` only. Share minting is B-6; the instant path prices off the pool.
+    /// @dev `totalAssets()` is read before `poolBalance` moves, so the first seed prices at (0, 0).
     function _onLiquidityAdded(IReactive.LogRecord calldata log_) internal {
         if (log_.data.length < 64) return;
         bytes32 depositId = bytes32(log_.topic1);
         if (depositCredited[depositId]) return;
         (uint256 amount,) = abi.decode(log_.data, (uint256, uint256));
         depositCredited[depositId] = true;
+        address lp = address(uint160(log_.topic2));
+        uint256 shares = ShareMath.toShares(amount, totalShares, totalAssets());
+        sharesOf[lp] += shares;
+        totalShares += shares;
         _ledger[log_.chainId].poolBalance += amount;
+        emit LiquidityCredited(lp, log_.chainId, amount, shares);
         _drainQueue(log_.chainId);
     }
 

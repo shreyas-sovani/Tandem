@@ -830,7 +830,14 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deps:** B-2.
 - **Success:** QA-1 `LpFlow` (deposit part) and `HubAdmin` pass; every view callable.
 - **Failure:** a duplicate `LiquidityAdded` credited twice; registration allowed after `lockRegistry`.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-CONTRACTS — 2026-11-20 — deposits mint shares once and the HubAdmin owner surface is live — evidence: `forge test --match-contract 'LpFlow|HubAdmin' --out out-contracts --cache-path cache-contracts` "22 passed, 8 failed" (HubAdmin 19/0; the 8 are `test_p1_*`); regression `RefundFlow|PokeRecovery|VerifiedFlow|InstantFlow|QueueFlow|HubCore` "51 passed, 0 failed" · owner-verified 2026-11-20
+  - Staleness 2026-11-20: documentation `0ac3064f8a56760e67aec75abf67f485f7859698` and reactive-lib-omni `3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8` match the §3.1 pins. No doc drift.
+  - HubAdmin 19/0. LpFlow deposits pass: `test_depositsOnBothChains_mintShares`, `test_reannounceDeposit_duplicateLiquidityAddedCreditedOnce`, `test_sharePriceRisesAfterFees`.
+  - LpFlow failures are only `test_p1_*` (B-9): `test_p1_withdrawalApprovedReleasedAndExcludedFromTotalAssets`, `test_p1_withdrawalDeniedWhenSharesExceedBalance`, `test_p1_withdrawalDeniedWhenPaused`, `test_p1_withdrawalDeniedWhenChainIsShort`, `test_p1_withdrawalFailedRemintsAtPreReleasePrice`, `test_p1_duplicateWithdrawalIgnored`, `test_p1_pokeWithdrawalResendsRelease`, `test_p1_spokeRequestWithdrawalAndPoke`.
+  - `adminResendWithdrawal` is `onlyOwner` and still reverts `NotImplemented`. No release, deny, or remint. `setCronEnabled` is unchanged. `cronSubscribed()` stays false.
+  - `react(OrderOpened)` gasTotalUsed 583,995 and callerDelta 589,584, both under 600,000. Order state machine, queue drain, confirm path, and `maxDrainPerReact` were not changed.
+  - Drift runs only on the existing `(known, observe, spokeBalance)` path. A cursor that is not newer is ignored. `DriftObserved` fires only when `spokeBalance < poolBalance + escrow`.
+  - `registerSpoke` subscribe arguments are unchanged. `deactivateSpoke` unsubscribes with the same four `REACTIVE_IGNORE` topics. Shares use `totalAssets()` before the pool increase.
 
 #### QA-1 · Hub conformance suites (spec-first, independent author)
 - **Obj:** Tests written from the PRD by someone other than the implementer.
@@ -840,11 +847,11 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Deliverables:** the listed test files. They may fail until B-2..B-6 land. Traceability goes as status bullets mapping every PRD §15.2 case and every H1..H12 row to test names (compact: `H5 → RefundFlow.test_fillRejected_pausesRouteAndRefunds`).
 - **Success:** 100 % mapped; all pass after B-6.
 - **Failure:** an unmapped row; tests edited by SA-CONTRACTS without SA-QA's agreement.
-- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — recovery suites green after B-5; LP deposits and remaining admin wait on B-6 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "69 passed, 24 failed" (93) · owner-rechecked 2026-11-20 06ac78f
-  - InstantFlow 5/0. QueueFlow 14/0. VerifiedFlow 3/0. RefundFlow 15/0. PokeRecovery 5/0.
-  - HubRouting 18/3. Confirm, void, ack, and FillPending poke pass. The three failures are withdrawal topics (B-6 / B-9).
-  - HubAdmin 8/11: `setPaused` / `setRoutePaused` pass. `adminResend` rejects a stranger; the same test still hits `NotImplemented` on `adminResendWithdrawal`. Other admin paths are still B-6.
-  - LpFlow 1/10. The passing case is one-time `LiquidityAdded`. Share minting is still B-6.
+- [ ] **Status:** IN PROGRESS — SA-QA — 2026-11-20 — P0 hub suites are green after B-6; 11 P1 withdrawal tests remain for B-9 — evidence: `forge test --match-contract 'HubRouting|HubAdmin|InstantFlow|VerifiedFlow|QueueFlow|RefundFlow|PokeRecovery|LpFlow' --out out-owner --cache-path cache-owner` "82 passed, 11 failed" (93) · owner-rechecked 2026-11-20
+  - InstantFlow 5/0. QueueFlow 14/0. VerifiedFlow 3/0. RefundFlow 15/0. PokeRecovery 5/0. HubAdmin 19/0.
+  - LpFlow deposits 3/0: both-chain mint, duplicate `LiquidityAdded`, share price after fees. The 8 failures are `test_p1_*` withdrawals (B-9).
+  - HubRouting 18/3. The 3 failures are withdrawal topics (B-9).
+  - Not PASS: QA-1 still requires every mapped row green, and the P1 withdrawal rows are open.
   - Traceability: H5 → `RefundFlow.test_H5_*`; H6–H9d/H12 → `RefundFlow.test_H*`; H10/H10c → `PokeRecovery.test_H10*`; H10b/H11/queue → `QueueFlow.test_*`. Not PASS until green after B-6.
 
 #### B-7 · Invariant suite and gas
