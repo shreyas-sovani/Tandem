@@ -1,7 +1,8 @@
 /**
- * Shell CLI. Commands are implemented in F-1 and later.
+ * Bench CLI. `health` is implemented; other commands stay unimplemented until their tasks.
  * Invoked as `pnpm bench` from the repository root.
  */
-const command = process.argv[2] ?? "help";
-console.log(`@tandem/bench: '${command}' is not implemented yet`);
-process.exit(0);
+import { execute } from "./main.js";
+
+const code = await execute(process.argv.slice(2));
+process.exitCode = code;

@@ -64,7 +64,11 @@ importers:
         specifier: 4.3.5
         version: 4.3.5
 
-  packages/bench: {}
+  packages/bench:
+    dependencies:
+      '@tandem/sdk':
+        specifier: workspace:^
+        version: link:../sdk
 
   packages/sdk:
     dependencies:
