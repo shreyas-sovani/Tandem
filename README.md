@@ -27,7 +27,8 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Pre-deploy review | No open Critical or High. One Medium: unbounded `reannounceDeposit` can keep writing hub storage |
 | Deploy scripts | Local three-chain dry run through `lockRegistry`. Deployer is funded |
 | Omni probe | Three live Base Sepolia loops in 1.0–1.6 s. A 100k-gas callback reverts `InsufficientGas` |
-| Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`. Hub holds 149.81 lREACT after the 150 lREACT deploy |
+| Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`. Hub holds 149.32 lREACT |
+| Bench health | `pnpm bench health` exits 0: debt 0, both spokes drift 0, proxy overhead 80000/50000 |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on a hosted URL (`web.url` is still `https://example.com`) |
 | Testnet | Live and registry-locked. Addresses are in `deployments/testnet.json`. Both 1 tUSDC smokes filled. All five contracts are Sourcify exact matches. Live `gasSettle` is 185467; the file still has the constructor value 150000. No hosted URL yet |
 

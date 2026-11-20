@@ -1200,13 +1200,14 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 
   Exits non-zero on any debt, hub < 20 lREACT, negative drift, or an unreachable URL. Includes a `--force-fail` flag for testing D-10.
 - **Success:** correct exit codes on healthy and unhealthy fixtures; a live run exits 0.
-- [x] **Status:** PASS — SA-APP — 2026-11-21 — fixture exit codes match the health rules and live `pnpm bench health` exited 0 — evidence: 23 passed, 0 failed; live hub 149.3219971 lREACT, debt 0, both drifts 0, proxies 80000/50000, example.com HTTP 200
+- [x] **Status:** PASS — SA-APP — 2026-11-21 — fixture exit codes match the health rules and live `pnpm bench health` exited 0 — evidence: 23 passed, 0 failed; live hub 149.3219971 lREACT, debt 0, both drifts 0, proxies 80000/50000, example.com HTTP 200 · owner-verified 2026-11-21 059076a
   - Fixtures exit 1 for hub debt, spoke debt, hub balance 20 lREACT−1, negative drift, `_extraGas` 80001, `_maxChargeGas` 49999, HTTP 503, and a thrown URL. Exactly 20 lREACT and positive drift exit 0.
   - Both `CallbackPosted` addresses are queried (topic `0xc10efa04ec3c0cf80c1776fbd473f14f41fd73580045dc415ce3abb7a478d817`). An empty result is not a failure; a query error is.
   - Live hub `0xcD9cB9C32c84D12c8aC6c3B6b99ADa0e7113885A` balance 149321997100000000000 wei, debt 0, reserves 0. Both spokes debt 0 and drift 0 (token 10000013500 = poolBalance 10000013500 + escrow 0).
   - Live proxies match D-6 (`_extraGas` 80000, `_maxChargeGas` 50000). Journal `0x…fffFfF` had 61 logs and `0x8888…` had 0 in blocks 8844310–8846309. `https://example.com` HTTP 200. Exit 0.
   - `pnpm bench health --force-fail` still ran the checks, printed `FAIL FORCED FAILURE (--force-fail)`, and exited 1.
   - `_calldataGasPerByte` and `_l1FeeOracle` are not called. Constructor `gasSettle` 150000 vs live 185467 is not treated as drift.
+  - Owner recheck 2026-11-21: selectors match `cast sig`. `pnpm --filter @tandem/bench test` "23 passed", typecheck and lint clean. Live `pnpm bench health` exited 0 (hub 149321997100000000000 wei, both debts 0, both drifts 0, overhead 80000/50000, example.com HTTP 200). `--force-fail` exited 1.
   - Docs pins unchanged (`documentation` `0ac3064f`, `reactive-lib-omni` `3ade0dcf`). `@tandem/sdk` is a `workspace:^` dependency; `pnpm install` updated the lockfile for the owner.
   - Node cannot strip-load the SDK (enums, `.js` specifiers). `pnpm bench` uses `--experimental-transform-types` and `packages/bench/ts-resolve.mjs`.
 
