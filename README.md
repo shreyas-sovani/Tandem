@@ -25,7 +25,8 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | LP deposits and hub admin | Done (`HubAdmin` 19/0; deposit `LpFlow` 3/3). Withdrawals are P1 (B-9) |
 | Invariant and gas suite | Done (256×50, 0 failures). Worst `react()` is an instant open at 575,537 gas |
 | Pre-deploy review | No open Critical or High. One Medium: unbounded `reannounceDeposit` can keep writing hub storage |
-| Deploy scripts | Local three-chain dry run through `lockRegistry`. Live deploy waits on funding and the Omni probe |
+| Deploy scripts | Local three-chain dry run through `lockRegistry`. Deployer is funded; live deploy waits on the Omni probe |
+| Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`: 177.75 lREACT, 1.02 Base Sepolia ETH, 0.50 Unichain Sepolia ETH |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on deploy |
 | Testnet deploy / hosted URL | Not live |
 
