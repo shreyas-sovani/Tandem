@@ -18,8 +18,8 @@ import {
     Tier
 } from "../types/TandemTypes.sol";
 
-/// @notice Lasna hub. Instant fill (B-2) and FIFO queue drain (B-3) are live.
-///         Verified-tier callbacks, recovery, and LP shares stay unfinished.
+/// @notice Lasna hub. Instant fill (B-2), FIFO drain (B-3), and the verified tier (B-4) are live.
+///         Recovery and LP shares stay unfinished.
 contract TandemHub is AbstractReactive, ITandemHub {
     error NotImplemented();
 
@@ -330,7 +330,7 @@ contract TandemHub is AbstractReactive, ITandemHub {
         return (true, true, opened.spokeBalance);
     }
 
-    /// @dev H1, then H1a / a verified-tier hold / H1c. Amounts that do not fit `uint128` still refund.
+    /// @dev H1, then H1a / H1b / H1c. Amounts that do not fit `uint128` still refund.
     function _acceptOpened(bytes32 id, uint256 txHash, OpenedData memory opened) internal {
         Tier tier = opened.amount > _params.instantCap ? Tier.Verified : Tier.Instant;
         uint128 storedAmount =
@@ -351,8 +351,7 @@ contract TandemHub is AbstractReactive, ITandemHub {
             return;
         }
         if (tier == Tier.Verified) {
-            // H1b callback is B-4. Status must leave None so a redelivery is H1'.
-            _deferVerified(id);
+            _requestConfirm(id);
             return;
         }
         _tryFillOrQueue(id, false);
@@ -489,6 +488,20 @@ contract TandemHub is AbstractReactive, ITandemHub {
         );
     }
 
+    /// @dev H1b. Source re-confirmation. `attempts` stays 0 until a later fill.
+    function _requestConfirm(bytes32 id) internal {
+        Order storage order = _orders[id];
+        order.lastActionAt = uint64(block.timestamp);
+        order.status = OrderStatus.AwaitingConfirm;
+        emit ConfirmRequested(id);
+        _callback(
+            order.srcChainId,
+            _ledger[order.srcChainId].spoke,
+            _params.gasConfirm,
+            abi.encodeWithSelector(ITandemSpoke.confirmOrder.selector, address(0), id)
+        );
+    }
+
     function _reserve(bytes32 id) internal {
         Order storage order = _orders[id];
         if (order.reservationActive) return;
@@ -501,13 +514,6 @@ contract TandemHub is AbstractReactive, ITandemHub {
         if (!order.reservationActive) return;
         _ledger[order.dstChainId].reserved -= order.amountOut;
         order.reservationActive = false;
-    }
-
-    /// @dev B-4 replaces this with `_requestConfirm`. No confirm callback is sent.
-    function _deferVerified(bytes32 id) internal {
-        Order storage order = _orders[id];
-        order.status = OrderStatus.AwaitingConfirm;
-        order.lastActionAt = uint64(block.timestamp);
     }
 
     /// @dev PRD §11.5.4. Tombstone pops inside `_liveHead` do not count toward the bound.
@@ -755,11 +761,22 @@ contract TandemHub is AbstractReactive, ITandemHub {
         word = abi.decode(data[data.length - 32:], (uint256));
     }
 
-    /// @dev B-4 verified tier (H2, H3). No-op.
-    function _onConfirmed(bytes32) internal {}
+    /// @dev H2. R-2: ignore anything that is not still awaiting confirmation.
+    function _onConfirmed(bytes32 id) internal {
+        if (_orders[id].status != OrderStatus.AwaitingConfirm) return;
+        _tryFillOrQueue(id, false);
+    }
 
-    /// @dev B-4 verified tier (H3). No-op.
-    function _onConfirmFailed(bytes32) internal {}
+    /// @dev H3. The source spoke no longer has this order open, so the escrow is not canonical.
+    function _onConfirmFailed(bytes32 id) internal {
+        Order storage order = _orders[id];
+        if (order.status != OrderStatus.AwaitingConfirm) return;
+        _ledger[order.srcChainId].escrow -= order.amount;
+        order.completedAt = uint64(block.timestamp);
+        _removeActive(id);
+        emit OrderOrphaned(id);
+        order.status = OrderStatus.Orphaned;
+    }
 
     /// @dev B-5 recovery (H5–H10, H12). No-ops; they must not revert.
     function _onFillRejected(bytes32) internal {}

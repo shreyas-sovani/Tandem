@@ -12,7 +12,7 @@ A user escrows tUSDC (`TandemTestUSD`) on one spoke. The hub on Lasna prices the
 Base Sepolia TandemSpoke ──events──▶ Lasna TandemHub ──callbacks──▶ Unichain Sepolia TandemSpoke
 ```
 
-## Current build (2026-11-17)
+## Current build (2026-11-20)
 
 Live status is tracked in `BACKLOG.md`. Snapshot:
 
@@ -20,7 +20,8 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | ---- | ----- |
 | Spoke + tUSDC | Done (unit suites green) |
 | Hub instant path + FIFO queue drain | Done (`InstantFlow` 5/0, `QueueFlow` 14/0); `react(OrderOpened)` ≤ 600k (ADR-024); `maxDrainPerReact` default 1 (ADR-025) |
-| Verified tier, full recovery, LP shares/admin | Not done (B-4..B-6) |
+| Verified tier | Done (`VerifiedFlow` 3/0): confirm on the source, then fill; failed confirm orphans |
+| Recovery, LP shares, and hub admin | Not done (B-5, B-6) |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on deploy |
 | Testnet deploy / hosted URL | Not live |
 
