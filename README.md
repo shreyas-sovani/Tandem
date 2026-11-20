@@ -23,7 +23,7 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Verified tier | Done (`VerifiedFlow` 3/0): confirm on the source, then fill; failed confirm orphans |
 | Recovery | Done (`RefundFlow` 15/0, `PokeRecovery` 5/0) |
 | LP deposits and hub admin | Done (`HubAdmin` 19/0; deposit `LpFlow` 3/3). Withdrawals are P1 (B-9) |
-| Invariant and gas suite | Not done (B-7) |
+| Invariant and gas suite | Done (256×50, 0 failures). Worst `react()` is an instant open at 575,537 gas |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on deploy |
 | Testnet deploy / hosted URL | Not live |
 

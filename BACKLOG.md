@@ -866,7 +866,14 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Success:** green at 256×50; worst case ≤ 600k.
 - **Failure:** invariants or actions removed to get green.
 - **Verify:** `forge test --match-path 'test/invariant/*'`; `forge test --match-path test/integration/Gas.t.sol -vv`.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-QA — 2026-11-20 — invariant campaign holds at 256×50 and every measured react stays under 600k — evidence: `forge test --match-path 'test/invariant/*' --out out-qa --cache-path cache-qa` "1 passed, 0 failed" (runs: 256, calls: 12800, reverts: 0); `forge test --match-path test/integration/Gas.t.sol -vv --out out-qa --cache-path cache-qa` "5 passed, 0 failed" · owner-verified 2026-11-20
+  - Gas (gasTotalUsed / callerDelta, both ≤ target): `bridge` 110,907 / 116,176 ≤ 150,000; spoke `fill` 64,189 / 69,358 ≤ 120,000; `react(OrderOpened)` instant fillable 575,537 / 581,121 ≤ 600,000; `react(OrderFilled)` drain 1 509,243 / 511,459 ≤ 600,000.
+  - Worst `react()` measured: `react(OrderOpened)` instant fillable, gasTotalUsed 575,537, callerDelta 581,120. Also under 600k: verified open 457,615 / 463,223; fee-refund open 509,336 / 514,967; `OrderFilled` with an empty queue 224,698 / 225,832; `OrderFilled` drain 1 509,243 / 511,552; `LiquidityAdded` drain 1 348,825 / 352,151; `LiquidityAdded` with 16 tombstones plus one fill 358,590 / 362,601.
+  - Campaign checks H-INV-1, S-INV-1/2/4/5, H-INV-2, H-INV-3, H-INV-4 after heal, H-INV-5 on logs the harness delivers, H-INV-7, the deposit half of H-INV-8, token conservation, and a terminal book (Filled, Refunded, or Orphaned) after poke / reannounce / requestRefund. `calls / runs = 50`. No `FOUNDRY_INVARIANT_*` override.
+  - ADR-025: the fill-reaction row is one queued fill under the default `maxDrainPerReact` of 1. The three-fill row stays superseded. `maxDrainPerReact` was not raised.
+  - H-INV-7 is the ShareMath offset price `(totalAssets + 1) / (totalShares + 1e6)`. With shares unchanged that is assets not falling. A raw `totalAssets/totalShares` check false-failed on a correct deposit: the mint matched `ShareMath.toShares` and the offset price rose, while the raw product dipped by less than one wei.
+  - H-INV-8 checks that each `depositId` is credited at most once and that `totalShares` and known LP balances never fall. Withdrawal `requestId`s wait on B-9 (`NotImplemented`; no withdrawal actions).
+  - Heal is poke, `reannounceDeposit`, and `requestRefund` after deadlines. S-INV-3 is the spoke balance identity. H-INV-6 inside the campaign is the harness `ReactGasExceeded` cap on caller delta. Transfer-failure `Open` restore and foreign logs are not injected.
 
 #### B-8 (P1) · CRON100 sweep with dynamic subscription
 - **Obj:** Automatic retry and refund; subscribe only while active orders exist.
