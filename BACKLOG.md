@@ -1163,7 +1163,14 @@ PRD §11.5 is normative, including structural rules R-1..R-3 and the helper sema
 - **Success:** ≥ 10 successful runs per direction live; records validate; leg math unit-tested.
 - **Failure:** failed runs dropped.
 - **Verify:** `pnpm bench run --direction both --count 20 --amount 1000000 --tier instant`.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — SA-APP — 2026-11-21 — 11 filled instant runs each direction, JSONL validates, leg math tested — evidence: `pnpm --filter @tandem/bench test` "39 passed, 0 failed"; typecheck clean; live `pnpm bench run --direction both --count 20 --amount 1000000 --tier instant` 10 filled each direction, exit 0
+  - Dry-run `pnpm bench run --direction both --count 2 --amount 1000000 --tier instant --interval-ms 0 --dry-run` printed `dry-run: stub transport, no public broadcast` and wrote only a temp JSONL. The dry-run test asserts `fetch` and `WebSocket` stay at 0 and `results/runs.jsonl` is untouched.
+  - `pnpm bench health` exited 0 before the campaign (hub 149.3219971 lREACT, debt 0, both drifts 0, proxies 80000/50000, example.com HTTP 200).
+  - `results/runs.jsonl` has 23 lines and `validateRunJsonl` reports none. Filled 84532->1301: 11. Filled 1301->84532: 11. Error: 1 (kept). Timeout: 0. The error is `Block 68383622 on chain 1301 was not found` for src `0xff8a6e90f71495f4a2ff6738bb0c7b53a94d9be0052447c6459cca2eb7fb2eb2`.
+  - Campaign sample 84532->1301 order `0x701881218d75ae36a3dfa11ed30b7a1779edec76509085ab66ea2c5236fb9893`, src `0x3726aaa1c4234a9082c872a7606aa7bf2ed9aecde11255c8675884897d1f78b1`, dst `0x091d9656a78f18a184efa8baeb589ec919f90ed5c5b385d7cbdd0f414ee42275`, userPerceivedMs 3920. Sample 1301->84532 order `0x6cfabc47598922fb0e3efa96b35c03d2977d29075148143af873c313ae229942`, src `0x6a144ec1e21103ac2521da5c058e0d1071e95267e560791177c8edb26b0ecb40`, dst `0x87884af1a848d218a99bfff9e9222ad73a05f1d1d6f3a1305bdd8f8881577b29`, userPerceivedMs 4975.
+  - Filled-leg ranges: chainClockTotalMs 1200–2600, srcToHubMs −1400–0, hubToDstMs 2000–4000, observerTotalMs 2077–3667, userPerceivedMs 3375–5950. Every fill in the campaign was observed via WebSocket.
+  - Setup claimed the faucet and approved both bench wallets on both chains (Base approve `0x0151c0e39071bde6a1244fd4a40bd041f58fb5f7a43611879cb54f29fc4fe215`, Unichain approve `0xedc956350168f4405357900292dabf8ebf8e623cf6e1d690e7bdb7284db99de1`). A same-report Unichain allowance read was 0; a later `cast call` showed max uint256.
+  - Deviations: dry-run is an in-memory stub, not an anvil fork. `hubToDstMs` uses the last `FillRequested`, not a later `OrderFillObserved`. Missing Unichain blocks are retried for 15s. Negative `srcToHubMs` is kept (clock skew). viem is resolved from `@tandem/sdk`'s install. Docs pins unchanged (`documentation` `0ac3064f`, `reactive-lib-omni` `3ade0dcf`).
 
 #### F-2 · `queue-demo` and `refund-demo` (incl. `--with-void`)
 - **Obj:** Evidence for queue-settle, direct refund, and void → refund.

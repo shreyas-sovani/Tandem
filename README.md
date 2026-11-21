@@ -30,6 +30,7 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Deployer | `0xFeAf5C921996FC53f4DEf35e181E766e6D74690A`. Hub holds 149.32 lREACT |
 | Bench health | `pnpm bench health` exits 0: debt 0, both spokes drift 0, proxy overhead 80000/50000 |
 | Bench wallets | Two bench wallets and one demo wallet, separate from the deployer, each hold 0.02 ETH and 100 tUSDC on both spokes |
+| Bench runs | 11 instant fills each direction in `results/runs.jsonl`. User-perceived time on the campaign was 3.4–6.0 s |
 | Web | Mock shell + bridge/pool/judge panel; live wiring waits on a hosted URL (`web.url` is still `https://example.com`) |
 | Testnet | Live and registry-locked. Addresses are in `deployments/testnet.json`. Both 1 tUSDC smokes filled. All five contracts are Sourcify exact matches. Live `gasSettle` is 185467; the file still has the constructor value 150000. No hosted URL yet |
 

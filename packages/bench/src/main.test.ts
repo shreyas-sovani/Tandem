@@ -46,9 +46,18 @@ describe("cli", () => {
 
   it("keeps unimplemented commands on exit code 0", async () => {
     const { deps, lines } = capture(async () => ({ exitCode: 1, text: "no", failures: ["no"] }));
-    const code = await execute(["run"], deps);
-    assert.equal(code, 0);
+    for (const command of ["queue-demo", "refund-demo", "summarize", "verify-loop", "cctp"]) {
+      const code = await execute([command], deps);
+      assert.equal(code, 0);
+    }
     assert.match(lines.join("\n"), /not implemented yet/);
+  });
+
+  it("rejects a run that is missing its flags before any chain call", async () => {
+    const { deps, lines } = capture(async () => ({ exitCode: 0, text: "no", failures: [] }));
+    const code = await execute(["run"], deps);
+    assert.equal(code, 1);
+    assert.match(lines.join("\n"), /missing --direction/);
   });
 
   it("still prints a forced failure when the run throws", async () => {

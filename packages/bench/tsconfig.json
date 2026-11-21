@@ -3,7 +3,12 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
-    "types": ["node"]
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "viem": ["../sdk/node_modules/viem/_types/index.d.ts"],
+      "viem/accounts": ["../sdk/node_modules/viem/_types/accounts/index.d.ts"]
+    }
   },
   "include": ["src"]
 }

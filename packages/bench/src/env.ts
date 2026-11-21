@@ -69,7 +69,7 @@ function pick(env: NodeJS.ProcessEnv, file: Record<string, string>, name: string
   throw new Error(`${name} is not set`);
 }
 
-function repoRoot(): string {
+export function repoRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (;;) {
     if (existsSync(resolve(dir, "pnpm-workspace.yaml"))) return dir;
@@ -90,4 +90,62 @@ function readDefaultEnvText(): string | undefined {
 
 function isEnoent(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
+
+export type WsUrls = {
+  base: string;
+  unichain: string;
+};
+
+const WS_KEYS = {
+  base: "BASE_SEPOLIA_WS_URL",
+  unichain: "UNICHAIN_SEPOLIA_WS_URL",
+} as const;
+
+const BENCH_KEY_RE = /^0x[0-9a-fA-F]{64}$/;
+
+export type EnvSource = {
+  env?: NodeJS.ProcessEnv;
+  /** When set, this is the `.env` text. `undefined` means the file is absent. */
+  readEnvText?: () => string | undefined;
+};
+
+export function loadWsUrls(options?: EnvSource): WsUrls {
+  const { env, file } = envFile(options);
+  return {
+    base: pick(env, file, WS_KEYS.base),
+    unichain: pick(env, file, WS_KEYS.unichain),
+  };
+}
+
+/**
+ * Bench signing keys only. `DEPLOYER_PRIVATE_KEY` and `DEMO_PRIVATE_KEY` are
+ * compared so they cannot be reused, and are never returned.
+ */
+export function loadBenchPrivateKeys(options?: EnvSource): readonly `0x${string}`[] {
+  const { env, file } = envFile(options);
+  const raw = pick(env, file, "BENCH_PRIVATE_KEYS");
+  const keys = raw
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (keys.length === 0) throw new Error("BENCH_PRIVATE_KEYS is empty");
+  for (const key of keys) {
+    if (!BENCH_KEY_RE.test(key)) throw new Error("BENCH_PRIVATE_KEYS contains an invalid key");
+  }
+  const forbidden = [env.DEPLOYER_PRIVATE_KEY, env.DEMO_PRIVATE_KEY, file.DEPLOYER_PRIVATE_KEY, file.DEMO_PRIVATE_KEY]
+    .filter((value): value is string => typeof value === "string" && value.trim() !== "")
+    .map((value) => value.trim().toLowerCase());
+  for (const key of keys) {
+    if (forbidden.includes(key.toLowerCase())) {
+      throw new Error("BENCH_PRIVATE_KEYS must not include DEPLOYER_PRIVATE_KEY or DEMO_PRIVATE_KEY");
+    }
+  }
+  return keys.map((key) => key as `0x${string}`);
+}
+
+function envFile(options?: EnvSource): { env: NodeJS.ProcessEnv; file: Record<string, string> } {
+  const env = options?.env ?? process.env;
+  const text = options?.readEnvText ? options.readEnvText() : readDefaultEnvText();
+  return { env, file: text === undefined ? {} : parseEnvFile(text) };
 }

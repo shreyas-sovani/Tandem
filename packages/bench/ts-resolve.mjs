@@ -19,8 +19,15 @@ function isNotFound(error) {
   );
 }
 
+const sdkParent = new URL("./node_modules/@tandem/sdk/src/index.ts", import.meta.url).href;
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    // `@tandem/bench` does not depend on viem directly. Resolve it the same way
+    // `@tandem/sdk` does, so the bench CLI can use the SDK's viem install.
+    if (specifier === "viem" || specifier.startsWith("viem/")) {
+      return nextResolve(specifier, { ...context, parentURL: sdkParent });
+    }
     if (!isRelativeJs(specifier)) return nextResolve(specifier, context);
     const tsSpecifier = `${specifier.slice(0, -3)}.ts`;
     try {

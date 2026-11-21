@@ -11,7 +11,7 @@
     "build": "pnpm exec tsc -p tsconfig.json --noEmit",
     "lint": "pnpm exec eslint src",
     "typecheck": "pnpm exec tsc -p tsconfig.json --noEmit",
-    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./ts-resolve.mjs --test src/abi.test.ts src/env.test.ts src/rpc.test.ts src/health.test.ts src/main.test.ts"
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./ts-resolve.mjs --test src/*.test.ts"
   },
   "dependencies": {
     "@tandem/sdk": "workspace:^"
