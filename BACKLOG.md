@@ -471,7 +471,9 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Success:** remote exists; first push contains no `docs/omni/` or `.env`.
 - **Failure:** sponsor docs or secrets in history.
 - **Verify:** `git ls-files | grep -E '^docs/omni/|(^|/)\.env$'` prints nothing.
-- [ ] **Status:** TODO
+- [x] **Status:** PASS — OWNER — 2026-11-21 — `main` is on https://github.com/shreyas-sovani/Tandem and Vercel project `tandem` is connected to that repo — evidence: `git ls-files | grep -E '^docs/omni/|(^|/)\.env$'` prints nothing; production https://tandem-eta-eight.vercel.app
+  - `docs/omni/` is already in history on the remote from `4798cb4` and `e2ad4cf`. This push did not rewrite that history.
+  - `.env` and `.env.local` stay gitignored. The Vercel link wrote a local OIDC token into `.env.local` and it is not tracked.
 
 #### OPS-5 · Bench and demo wallets
 - **Obj:** Separate keys for the benchmark and the video.
@@ -1337,7 +1339,8 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
   - a scripted no-wallet smoke test (e.g., Playwright) against the hosted URL: `/` loads with a live quote, `/proof` renders, one `/order/<id>` renders.
 - **Success:** the smoke test passes on the hosted URL; the hub address shown equals `deployments/testnet.json`; HUMAN's J0 run (CP4) succeeds.
 - **Failure:** the hosted site points to stale deployments or results.
-- [ ] **Status:** TODO
+- [ ] **Status:** IN PROGRESS — OWNER — 2026-11-21 — production https://tandem-eta-eight.vercel.app (`shreyas-sovanis-projects/tandem`, root `apps/web`). Hub address renders from the bundled deployments file. `/proof` is still the empty shell, `/order/[id]` does not exist, and the no-wallet smoke test has not passed.
+  - Vercel Authentication was on for `*.vercel.app`. It is turned off so the production alias is public. Firewall and DDoS mitigation stay on.
 
 #### G-6 (P1) · Proof extensions and P1 UI
 - **Obj:** Show the "why Omni" model and the CCTP comparison; expose P1 contract features if deployed.

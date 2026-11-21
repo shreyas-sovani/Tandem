@@ -1,10 +1,8 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { parseDeployments } from "@tandem/sdk";
+
+import rawDeployments from "../../../deployments/testnet.json" with { type: "json" };
 
 import type { DeploymentLoad } from "./deployment";
-
-/** Repo file. `pnpm --filter web` runs with the working directory in `apps/web`. */
-const deploymentsFile = resolve(process.cwd(), "../../deployments/testnet.json");
 
 /**
  * Computed access so Next does not inline the flag at build time.
@@ -21,15 +19,13 @@ function summarize(error: unknown): string {
 }
 
 /**
- * Mock mode never touches the deployments file.
- * A missing or unreadable file does not throw into the page.
+ * Mock mode ignores the bundled deployments.
+ * A file that fails the schema does not throw into the page.
  */
 export async function loadPublished(): Promise<DeploymentLoad> {
   if (mockRequested()) return { status: "mock" };
-  if (!existsSync(deploymentsFile)) return { status: "missing" };
   try {
-    const { loadDeployments } = await import("../../../packages/sdk/src/deployments");
-    const deployments = loadDeployments();
+    const deployments = parseDeployments(rawDeployments);
     return {
       status: "ready",
       hubAddress: deployments.hub.address,
