@@ -481,9 +481,10 @@ Unresolved: M8 and M9 depend on network conditions on campaign days. The `react(
 - **Deliverables:** 2–3 bench wallets and 1 browser demo wallet, each with ETH on both chains and tUSDC on both chains (faucet or owner mint). Bench keys only in `.env` (`BENCH_PRIVATE_KEYS`).
 - **Success:** balances verified.
 - **Failure:** the bench uses the deployer key.
-- [x] **Status:** PASS — OWNER — 2026-11-21 — two bench wallets and one demo wallet hold 0.02 ETH and 100 tUSDC on Base Sepolia and Unichain Sepolia — evidence: bench `0x76C98982FB58608165700BC3339D8fDbb6C19dAE`, `0xBC8087a2b7Cf48e90f074be4F6512B5b58413058`; demo `0xa14a673f3072cc2EF8DD92a0fb808F82BBdACdD6`
+- [x] **Status:** PASS — OWNER — 2026-11-21 — two bench wallets and one demo wallet hold 0.02 ETH and 100 tUSDC on Base Sepolia and Unichain Sepolia — evidence: bench `0x76C98982FB58608165700BC3339D8fDbb6C19dAE`, `0xBC8087a2b7Cf48e90f074be4F6512B5b58413058`; demo `0xa14a673f3072cc2EF8DD92a0fb808F82BBdACdD6` · owner-verified 2026-11-21 be76f43
   - Keys are only in gitignored `.env`: `BENCH_PRIVATE_KEYS` is the two bench keys; `DEMO_PRIVATE_KEY` is the demo wallet. The deployer key is not one of them.
   - Each address balance is `20000000000000000` wei and `100000000` tUSDC on both chains. Base ETH `0x8da21d38…`, `0x2cd6d498…`, `0x135affbf…`; Base mints `0xcc949a4b…`, `0x8128e459…`, `0xbbe11143…`. Unichain ETH `0xe1af5b67…`, `0xb3ebea17…`, `0x20423930…`; Unichain mints `0x9bb213e2…`, `0xcc35184b…`, `0xc7868b0c…`. All receipts status `0x1`.
+  - Owner recheck 2026-11-21: the same three addresses each read `20000000000000000` wei and `100000000` tUSDC on both chains after the retry mints. `.env` is gitignored. None of the addresses is the deployer.
 
 #### OPS-6 · Uptime duty during judging (Dec 5 → results)
 - **Obj:** Judges can always use the app.
