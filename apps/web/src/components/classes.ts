@@ -3,7 +3,7 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
 }
 
 export const actionClass =
-  "inline-flex min-h-11 items-center justify-center rounded-sm border border-ink bg-ink px-3 py-2 text-sm font-medium text-paper disabled:cursor-wait disabled:opacity-60";
+  "btn btn--primary inline-flex min-h-11 items-center justify-center rounded-full border border-tide bg-tide px-4 py-2 text-sm font-semibold text-tide-ink disabled:cursor-not-allowed disabled:opacity-55";
 
 export const quietClass =
-  "inline-flex min-h-11 items-center justify-center rounded-sm border border-line bg-card px-3 py-2 text-sm text-ink disabled:cursor-wait disabled:opacity-60";
+  "btn btn--secondary inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-card px-4 py-2 text-sm font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-55";

@@ -1,7 +1,7 @@
 "use client";
 
 import { baseSepolia, quoteFee, unichainSepolia } from "@tandem/sdk";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { parseTusdcInput } from "../bridge-model";
 import type { DeploymentLoad } from "../deployment";
@@ -14,7 +14,7 @@ import {
   SAMPLE_WEIGHT_BPS,
   mockLedger,
 } from "../fixtures";
-import { formatBps, formatFaceValue, formatSharePrice, formatTusdc } from "../format";
+import { formatBps, formatSharePrice, formatTusdc } from "../format";
 import { chainLabel } from "../network";
 import {
   CURVE_MARKS,
@@ -37,15 +37,15 @@ import { previewPausedChainId } from "../protocol";
 import { actionClass, cx, quietClass } from "./classes";
 import { useShell, type PreviewFlags } from "./shell-context";
 
-const fieldClass = "mt-1 w-full min-h-11 rounded-sm border border-line bg-paper px-3 text-ink";
+const fieldClass = "mt-2 min-h-11 w-full border border-line bg-card px-3 text-ink";
+const sectionClass = "border border-line bg-card p-5 sm:p-8";
 
 const chains = [baseSepolia.id, unichainSepolia.id] as const;
 
 const measures = [
-  { key: "pool", label: "Pool", hint: "tUSDC sitting on the chain", hollow: false },
-  { key: "reserved", label: "Reserved", hint: "held for orders already accepted", hollow: false },
-  { key: "escrow", label: "Escrow", hint: "locked until the other leg settles", hollow: false },
-  { key: "target", label: "Target", hint: "weight times total assets", hollow: true },
+  { key: "reserved", label: "Reserved", hollow: false },
+  { key: "escrow", label: "Escrow", hollow: false },
+  { key: "target", label: "Target", hollow: true },
 ] as const;
 
 type Receipt = {
@@ -58,7 +58,7 @@ type Series = {
   id: string;
   label: string;
   stroke: string;
-  swatch: string;
+  dash?: string;
   points: CurvePoint[];
 };
 
@@ -138,302 +138,298 @@ function MockPool({ preview }: { preview: PreviewFlags }) {
             id: "base-uni",
             label: `${chainLabel(baseSepolia.id)} to ${chainLabel(unichainSepolia.id)}`,
             stroke: "var(--basechain)",
-            swatch: "bg-basechain",
             points: intoUni,
           },
           {
             id: "uni-base",
             label: `${chainLabel(unichainSepolia.id)} to ${chainLabel(baseSepolia.id)}`,
             stroke: "var(--unichain)",
-            swatch: "bg-unichain",
+            dash: "5 4",
             points: intoBase,
           },
         ]
       : null;
 
   return (
-    <article className="pt-2" data-pool-page="mock">
-      <PoolHeading lede="Sample data. Pool, reserved, escrow, and target for each chain, the price of a share, and the fee in either direction." />
-      <section className="mt-8" aria-label="Balances by chain">
-        <p className="max-w-2xl text-sm text-muted">
-          Bar length is relative to the largest figure on that chain. Filled bars are balances. The
-          open bar is the target.
-        </p>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {books.chains.map((chain) => (
-            <ChainCard
-              key={chain.chainId}
-              chainId={chain.chainId}
-              bars={barAmounts(chain, assets)}
-              note={touched ? "Sample data, with liquidity added in this browser." : "Sample data."}
-            />
-          ))}
-        </div>
-        <ul className="mt-4 space-y-1 text-sm text-muted">
-          {books.chains.map((chain) => (
-            <li key={chain.chainId}>{posture(chain, assets)}</li>
-          ))}
-        </ul>
-      </section>
-
-      <section
-        className="mt-8 rounded-sm border border-line bg-card p-4"
-        aria-labelledby="pool-totals"
+    <article data-pool-page="mock">
+      <PoolHero
+        state={touched ? "Modified sample data" : "Sample data"}
+        lede="Compare tUSDC balances on Base Sepolia and Unichain Sepolia."
       >
-        <p className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">
-          Sample data
-        </p>
-        <h2 id="pool-totals" className="mt-2 font-display text-2xl text-ink">
-          Totals
-        </h2>
-        <dl className="mt-4 grid gap-4 sm:grid-cols-3">
-          <div>
-            <dt className="text-sm text-muted">Total assets</dt>
-            <dd
-              className="mt-1 font-mono text-lg tabular-nums text-ink"
-              data-total-assets={assets.toString()}
-            >
-              {formatTusdc(assets)}
-              <span className="text-sm text-muted"> tUSDC</span>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Total shares</dt>
-            <dd
-              className="mt-1 font-mono text-lg tabular-nums text-ink"
-              data-total-shares={books.totalShares.toString()}
-            >
-              {formatTusdc(books.totalShares)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Share price</dt>
-            <dd
-              className="mt-1 font-mono text-lg tabular-nums text-ink"
-              data-share-price={price === null ? "" : price.toString()}
-            >
-              {formatSharePrice(price)}
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-4 text-sm text-muted">
-          Total assets are the pool balances on both chains. Pending withdrawals in this fixture are{" "}
-          {formatTusdc(books.pendingWithdrawalAssets)} tUSDC. Share price is total assets divided by
-          total shares.
-        </p>
-      </section>
+        {books.chains.map((chain) => (
+          <ChainCard
+            key={chain.chainId}
+            chainId={chain.chainId}
+            bars={barAmounts(chain, assets)}
+            note={posture(chain, assets)}
+          />
+        ))}
+      </PoolHero>
 
-      <section
-        className="mt-8 rounded-sm border border-line bg-card p-4"
-        aria-labelledby="pool-fee"
-      >
-        <p className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">
-          Sample data
-        </p>
-        <h2 id="pool-fee" className="mt-2 font-display text-2xl text-ink">
-          Fee curve
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
-          The hub fee formula on the balances above, for both directions. Amounts run from{" "}
-          {formatTusdc(MOCK_MIN_ORDER)} to {formatTusdc(MOCK_MAX_ORDER)} tUSDC, the sample order
-          bounds. The fee parameters are the hub defaults.
-        </p>
-        {series ? (
-          <>
-            <ul className="mt-4 space-y-1 text-sm text-ink">
-              {series.map((item) => (
-                <li key={item.id}>{directionSentence(item.label, item.points)}</li>
-              ))}
-            </ul>
-            <FeeChart
-              series={series}
-              scale={feeScale(
-                series.map((item) => item.points),
-                SAMPLE_FEE_PARAMS.maxFeeBpsCap,
-              )}
-              cap={SAMPLE_FEE_PARAMS.maxFeeBpsCap}
-            />
-            <FeeTable series={series} />
-          </>
-        ) : (
-          <p className="mt-4 text-sm text-ink">The sample ledger cannot be priced.</p>
-        )}
-      </section>
-
-      <section className="mt-8 rounded-sm border border-line bg-card p-4" aria-labelledby="pool-lp">
-        <p className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">
-          Sample data
-        </p>
-        <h2 id="pool-lp" className="mt-2 font-display text-2xl text-ink">
-          Your liquidity
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
-          Shares and value are a sample position in this browser. Add liquidity updates that
-          position. It does not send a transaction.
-        </p>
-        <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <dt className="text-sm text-muted">Shares</dt>
-            <dd
-              className="mt-1 font-mono text-lg tabular-nums text-ink"
-              data-lp-shares={lpShares.toString()}
-            >
-              {formatTusdc(lpShares)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Value</dt>
-            <dd
-              className="mt-1 font-mono text-lg tabular-nums text-ink"
-              data-lp-value={value.toString()}
-            >
-              {formatTusdc(value)}
-              <span className="text-sm text-muted"> tUSDC</span>
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-3 text-sm text-muted">
-          Value is the sample redeem amount, rounded down with the virtual share offset. Share price
-          above is total assets divided by total shares.
-        </p>
-        {preview.hubPaused ? (
-          <p className="mt-3 text-sm text-ink">
-            The hub-paused preview is on. This sample stays in the browser.
-          </p>
-        ) : null}
-        {preview.routePaused ? (
-          <p className="mt-3 text-sm text-ink">
-            Fills into {chainLabel(previewPausedChainId())} are paused in this preview. This sample
-            can still add liquidity.
-          </p>
-        ) : null}
-        <form
-          className="mt-4 max-w-xl"
-          data-lp-form="sample"
-          data-lp-chain={chainId}
-          data-lp-blocked={block ?? "none"}
-          noValidate
-          onSubmit={onAdd}
-        >
-          <fieldset>
-            <legend className="text-sm text-muted">Chain</legend>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {chains.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={chainId === id}
-                  className={cx(
-                    "inline-flex min-h-11 items-center rounded-sm border px-3 text-sm",
-                    chainId === id
-                      ? "border-ink bg-ink text-paper"
-                      : "border-line bg-card text-ink",
-                  )}
-                  onClick={() => setChainId(id)}
-                >
-                  {chainLabel(id)}
-                </button>
-              ))}
+      <div className="space-y-6">
+        <section className={sectionClass} aria-labelledby="pool-totals">
+          <h2
+            id="pool-totals"
+            className="font-display text-2xl font-semibold tracking-tight text-ink"
+          >
+            Pool totals
+          </h2>
+          <dl className="mt-5 grid divide-y divide-line border-y border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="py-4 sm:px-4 sm:first:pl-0">
+              <dt className="text-sm text-muted">Total assets</dt>
+              <dd
+                className="mt-1 wrap-anywhere font-mono text-lg tabular-nums text-ink"
+                data-total-assets={assets.toString()}
+              >
+                {formatTusdc(assets)}
+                <span className="text-sm text-muted"> tUSDC</span>
+              </dd>
             </div>
-          </fieldset>
-          <p className="mt-3 text-sm text-muted">{postureFor(books, chainId, assets)}</p>
-          <label className="mt-4 block text-sm text-muted" htmlFor="lp-amount">
-            Amount (tUSDC)
-            <input
-              id="lp-amount"
-              className={fieldClass}
-              inputMode="decimal"
-              autoComplete="off"
-              value={amountText}
-              aria-invalid={block !== null && !preview.rpcError ? true : undefined}
-              onChange={(event) => setAmountText(event.target.value)}
-            />
-          </label>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="submit"
-              className={actionClass}
-              disabled={block !== null}
-              aria-describedby={block ? "lp-block" : undefined}
-            >
-              Add liquidity
-            </button>
-            {touched ? (
-              <button type="button" className={quietClass} onClick={clearSample}>
-                Clear sample
-              </button>
-            ) : null}
-          </div>
-          {block ? (
-            <p id="lp-block" className="mt-3 text-sm text-signal">
-              {block}
+            <div className="py-4 sm:px-4 sm:first:pl-0">
+              <dt className="text-sm text-muted">Total shares</dt>
+              <dd
+                className="mt-1 wrap-anywhere font-mono text-lg tabular-nums text-ink"
+                data-total-shares={books.totalShares.toString()}
+              >
+                {formatTusdc(books.totalShares)}
+              </dd>
+            </div>
+            <div className="py-4 sm:px-4">
+              <dt className="text-sm text-muted">Share price</dt>
+              <dd
+                className="mt-1 wrap-anywhere font-mono text-lg tabular-nums text-ink"
+                data-share-price={price === null ? "" : price.toString()}
+              >
+                {formatSharePrice(price)}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-4 text-sm text-muted">
+            Total assets are the pool balances on both chains. Pending withdrawals in this fixture
+            are {formatTusdc(books.pendingWithdrawalAssets)} tUSDC. Share price is total assets
+            divided by total shares.
+          </p>
+        </section>
+
+        <section className={sectionClass} aria-labelledby="pool-fee">
+          <h2 id="pool-fee" className="font-display text-2xl font-semibold tracking-tight text-ink">
+            Fee curve
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Estimated fees use the hub’s default formula and the sample balances. Transfer amounts
+            range from {formatTusdc(MOCK_MIN_ORDER)} to {formatTusdc(MOCK_MAX_ORDER)} tUSDC.
+          </p>
+          {series ? (
+            <>
+              <ul className="mt-4 space-y-1 text-sm text-ink">
+                {series.map((item) => (
+                  <li key={item.id}>{directionSentence(item.label, item.points)}</li>
+                ))}
+              </ul>
+              <FeeChart
+                series={series}
+                scale={feeScale(
+                  series.map((item) => item.points),
+                  SAMPLE_FEE_PARAMS.maxFeeBpsCap,
+                )}
+                cap={SAMPLE_FEE_PARAMS.maxFeeBpsCap}
+              />
+              <FeeTable series={series} />
+            </>
+          ) : (
+            <p className="mt-4 text-sm text-ink">The sample ledger cannot be priced.</p>
+          )}
+        </section>
+
+        <section className={sectionClass} aria-labelledby="pool-lp">
+          <h2 id="pool-lp" className="font-display text-2xl font-semibold tracking-tight text-ink">
+            Sample liquidity position
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Add a sample deposit to update your shares and position value in this browser.
+          </p>
+          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-sm text-muted">Shares</dt>
+              <dd
+                className="mt-1 wrap-anywhere font-mono text-lg tabular-nums text-ink"
+                data-lp-shares={lpShares.toString()}
+              >
+                {formatTusdc(lpShares)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Value</dt>
+              <dd
+                className="mt-1 wrap-anywhere font-mono text-lg tabular-nums text-ink"
+                data-lp-value={value.toString()}
+              >
+                {formatTusdc(value)}
+                <span className="text-sm text-muted"> tUSDC</span>
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-sm text-muted">
+            The redemption estimate rounds down using the virtual share offset.
+          </p>
+          {preview.hubPaused ? (
+            <p className="mt-3 text-sm text-ink">
+              The hub-paused preview is on. This sample stays in the browser.
             </p>
           ) : null}
-        </form>
-        {receipt ? (
-          <p className="mt-4 text-sm text-ink" aria-live="polite" data-sample-deposit="true">
-            Sample deposit of {formatTusdc(receipt.amount)} tUSDC on {chainLabel(receipt.chainId)}{" "}
-            added {formatTusdc(receipt.minted)} shares. No transaction was sent.
+          {preview.routePaused ? (
+            <p className="mt-3 text-sm text-ink">
+              Fills into {chainLabel(previewPausedChainId())} are paused in this preview. This
+              sample can still add liquidity.
+            </p>
+          ) : null}
+          <form
+            className="mt-4 max-w-xl"
+            data-lp-form="sample"
+            data-lp-chain={chainId}
+            data-lp-blocked={block ?? "none"}
+            noValidate
+            onSubmit={onAdd}
+          >
+            <fieldset>
+              <legend className="text-sm text-muted">Chain</legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {chains.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={chainId === id}
+                    className={cx(
+                      "inline-flex min-h-11 items-center rounded-full border px-4 text-sm",
+                      chainId === id
+                        ? "border-tide bg-tide text-tide-ink"
+                        : "border-line bg-card text-ink hover:border-tide",
+                    )}
+                    onClick={() => setChainId(id)}
+                  >
+                    {chainLabel(id)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <p className="mt-3 text-sm text-muted">{postureFor(books, chainId, assets)}</p>
+            <label className="mt-4 block text-sm text-muted" htmlFor="lp-amount">
+              Amount (tUSDC)
+              <input
+                id="lp-amount"
+                className={fieldClass}
+                inputMode="decimal"
+                autoComplete="off"
+                value={amountText}
+                aria-invalid={block !== null && !preview.rpcError ? true : undefined}
+                aria-describedby={block && !preview.rpcError ? "lp-block" : undefined}
+                onChange={(event) => setAmountText(event.target.value)}
+              />
+            </label>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="submit"
+                className={actionClass}
+                disabled={block !== null}
+                aria-describedby={block ? "lp-block" : undefined}
+              >
+                Add liquidity
+              </button>
+              {touched ? (
+                <button type="button" className={quietClass} onClick={clearSample}>
+                  Clear sample
+                </button>
+              ) : null}
+            </div>
+            <div aria-live="polite">
+              {block ? (
+                <p id="lp-block" className="mt-3 text-sm text-signal">
+                  {block}
+                </p>
+              ) : null}
+            </div>
+          </form>
+          <div aria-live="polite">
+            {receipt ? (
+              <p className="mt-4 text-sm text-ink" data-sample-deposit="true">
+                Sample deposit of {formatTusdc(receipt.amount)} tUSDC on{" "}
+                {chainLabel(receipt.chainId)} added {formatTusdc(receipt.minted)} shares. No
+                transaction was sent.
+              </p>
+            ) : null}
+          </div>
+          <p className="mt-4 text-sm text-muted">
+            Withdraw appears when hub and spoke withdrawals are deployed.
           </p>
-        ) : null}
-        <p className="mt-4 text-sm text-muted">
-          Withdraw appears when hub and spoke withdrawals are deployed.
-        </p>
-      </section>
+        </section>
+      </div>
     </article>
   );
 }
 
 function UnpublishedPool({ deployment }: { deployment: DeploymentLoad }) {
   return (
-    <article className="pt-2" data-pool-page="unpublished" data-deployment={deployment.status}>
-      <PoolHeading lede={unpublishedLede(deployment)} />
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
+    <article data-pool-page="unpublished" data-deployment={deployment.status}>
+      <PoolHero state="Live balances unavailable" lede={unpublishedLede(deployment)}>
         {chains.map((chainId) => (
-          <ChainCard
-            key={chainId}
-            chainId={chainId}
-            bars={null}
-            note="Figures publish with the hub."
-          />
+          <ChainCard key={chainId} chainId={chainId} bars={null} />
         ))}
+      </PoolHero>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <section className={sectionClass} aria-labelledby="pool-totals">
+          <h2
+            id="pool-totals"
+            className="font-display text-2xl font-semibold tracking-tight text-ink"
+          >
+            Pool totals
+          </h2>
+          <p className="mt-2 text-sm text-muted">
+            Total assets, total shares, and the share price publish with the hub ledger.
+          </p>
+        </section>
+        <section className={sectionClass} aria-labelledby="pool-fee">
+          <h2 id="pool-fee" className="font-display text-2xl font-semibold tracking-tight text-ink">
+            Fee curve
+          </h2>
+          <p className="mt-2 text-sm text-muted">
+            Fee estimates for both directions will use the balances in the hub ledger.
+          </p>
+        </section>
+        <section className={sectionClass} aria-labelledby="pool-lp">
+          <h2 id="pool-lp" className="font-display text-2xl font-semibold tracking-tight text-ink">
+            Your liquidity
+          </h2>
+          <p className="mt-2 text-sm text-muted">
+            Deposits open once the spokes are published. Withdrawals require support on both the hub
+            and spokes.
+          </p>
+        </section>
       </div>
-      <section className="mt-8" aria-labelledby="pool-totals">
-        <h2 id="pool-totals" className="font-display text-2xl text-ink">
-          Totals
-        </h2>
-        <p className="mt-2 text-sm text-muted">
-          Total assets, total shares, and the share price publish with the hub.
-        </p>
-      </section>
-      <section className="mt-6" aria-labelledby="pool-fee">
-        <h2 id="pool-fee" className="font-display text-2xl text-ink">
-          Fee curve
-        </h2>
-        <p className="mt-2 text-sm text-muted">
-          The fee curve uses the hub fee formula for both directions. It publishes with the ledgers.
-        </p>
-      </section>
-      <section className="mt-6" aria-labelledby="pool-lp">
-        <h2 id="pool-lp" className="font-display text-2xl text-ink">
-          Your liquidity
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
-          Add liquidity waits until the spokes are published. Withdraw appears when hub and spoke
-          withdrawals are deployed.
-        </p>
-      </section>
     </article>
   );
 }
 
-function PoolHeading({ lede }: { lede: string }) {
+function PoolHero({ state, lede, children }: { state: string; lede: string; children: ReactNode }) {
   return (
-    <>
-      <p className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-hub">Pool</p>
-      <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-ink">Liquidity</h1>
-      <p className="mt-3 max-w-2xl text-muted">{lede}</p>
-    </>
+    <section
+      className="hero grid items-center py-7 sm:py-16 lg:min-h-[calc(100svh-5rem)]"
+      data-enter
+      aria-labelledby="pool-title"
+    >
+      <div className="w-full">
+        <div data-moment="liquid-type">
+          <p className="font-mono text-xs font-medium text-tide">{state}</p>
+          <h1
+            id="pool-title"
+            className="mo-lt__type mt-3 font-display text-4xl font-bold tracking-tight text-ink sm:text-6xl"
+          >
+            Testnet liquidity
+          </h1>
+          <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">{lede}</p>
+        </div>
+        <div className="mt-6 grid gap-4 sm:mt-8 md:grid-cols-2 lg:gap-6">{children}</div>
+      </div>
+    </section>
   );
 }
 
@@ -444,59 +440,72 @@ function ChainCard({
 }: {
   chainId: number;
   bars: ReturnType<typeof barAmounts> | null;
-  note: string;
+  note?: string;
 }) {
   const max = bars ? maxOf(bars) : 0n;
   return (
     <section
-      className="rounded-sm border border-line bg-card p-4"
+      className="min-w-0 border border-line bg-card px-4 py-3 sm:p-7"
       data-chain={chainId}
       data-pool={bars ? bars.pool.toString() : undefined}
       data-reserved={bars ? bars.reserved.toString() : undefined}
       data-escrow={bars ? bars.escrow.toString() : undefined}
       data-target={bars ? bars.target.toString() : undefined}
     >
-      <span className={cx("mb-2 block h-1 w-8", chainSwatch(chainId))} aria-hidden="true" />
-      <h2 className="font-display text-2xl text-ink">{chainLabel(chainId)}</h2>
-      <p className="mt-1 font-mono text-xs text-muted">{chainId}</p>
-      {bars ? (
-        <ul className="mt-4 space-y-3">
-          {measures.map((measure) => {
-            const amount = bars[measure.key];
-            return (
-              <li key={measure.key}>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-                  <span className="text-ink">{measure.label}</span>
-                  <span className="font-mono tabular-nums text-ink">
-                    {formatTusdc(amount)}
-                    <span className="text-muted"> · {formatFaceValue(amount)}</span>
-                  </span>
-                </div>
-                <div className="mt-1 h-2 rounded-sm bg-paper" aria-hidden="true">
-                  <div
-                    className={cx(
-                      "h-2 rounded-sm",
-                      measure.hollow ? "border border-tide bg-transparent" : "bg-tide",
-                    )}
-                    style={{ width: barWidth(amount, max) }}
-                  />
-                </div>
-                <p className="mt-1 text-xs text-muted">{measure.hint}</p>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <ul className="mt-4 space-y-3">
-          {measures.map((measure) => (
-            <li key={measure.key}>
-              <p className="text-sm text-ink">{measure.label}</p>
-              <p className="text-xs text-muted">{measure.hint}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-4 text-sm text-muted">{note}</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+          {chainLabel(chainId)}
+        </h2>
+        <p className="font-mono text-xs text-muted">Chain {chainId}</p>
+      </div>
+      <dl className="mt-3 sm:mt-5">
+        <div>
+          <dt className="text-sm font-medium text-muted">Pool balance</dt>
+          <dd className="mt-1 wrap-anywhere font-mono text-3xl tracking-tight tabular-nums text-ink sm:text-4xl">
+            {bars ? (
+              <>
+                {formatTusdc(bars.pool)}{" "}
+                <span className="text-sm tracking-normal text-muted">tUSDC</span>
+              </>
+            ) : (
+              <span className="text-xl text-muted">Unavailable</span>
+            )}
+          </dd>
+        </div>
+      </dl>
+      <dl className="mt-3 grid gap-2 border-t border-line pt-3 sm:mt-5 sm:gap-3 sm:pt-4">
+        {measures.map((measure) => {
+          const amount = bars?.[measure.key];
+          return (
+            <div
+              key={measure.key}
+              className={cx(
+                "relative grid grid-cols-[auto_1fr] items-baseline gap-x-3",
+                bars && "pb-3",
+              )}
+            >
+              <dt className="text-sm font-medium text-ink">{measure.label}</dt>
+              <dd className="min-w-0 wrap-anywhere text-right font-mono text-sm tabular-nums text-muted">
+                {amount === undefined ? "Unavailable" : `${formatTusdc(amount)} tUSDC`}
+                {amount !== undefined ? (
+                  <div className="absolute inset-x-0 bottom-0 h-1.5 bg-ground" aria-hidden="true">
+                    <div
+                      className={cx(
+                        "h-full",
+                        measure.hollow ? "border border-tide" : chainSwatch(chainId),
+                      )}
+                      style={{ width: barWidth(amount, max) }}
+                    />
+                  </div>
+                ) : null}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      {note ? (
+        <p className="mt-3 border-t border-line pt-2 text-sm text-muted sm:mt-4 sm:pt-3">{note}</p>
+      ) : null}
     </section>
   );
 }
@@ -526,7 +535,7 @@ function FeeChart({ series, scale, cap }: { series: Series[]; scale: bigint; cap
         role="img"
         aria-labelledby={titleId}
       >
-        <title id={titleId}>Sample fee curve for both directions</title>
+        <title id={titleId}>Sample fee curve in basis points by transfer amount in tUSDC</title>
         <rect x={left} y={top} width={innerW} height={innerH} fill="var(--paper)" />
         {ticks.map((tick) => {
           const y = yOf(tick, scale, top, innerH);
@@ -540,7 +549,13 @@ function FeeChart({ series, scale, cap }: { series: Series[]; scale: bigint; cap
                 stroke="var(--line)"
                 strokeWidth="1"
               />
-              <text x={left - 8} y={y + 4} textAnchor="end" fill="currentColor" fontSize="11">
+              <text
+                x={left - 8}
+                y={y + 4}
+                textAnchor="end"
+                fill="currentColor"
+                className="text-[25px] sm:text-[14px] lg:text-[11px]"
+              >
                 {tick.toString()}
               </text>
             </g>
@@ -556,7 +571,7 @@ function FeeChart({ series, scale, cap }: { series: Series[]; scale: bigint; cap
               y={height - 10}
               textAnchor={anchor}
               fill="currentColor"
-              fontSize="11"
+              className="text-[25px] sm:text-[14px] lg:text-[11px]"
             >
               {formatTusdc(amount)}
             </text>
@@ -568,6 +583,8 @@ function FeeChart({ series, scale, cap }: { series: Series[]; scale: bigint; cap
             fill="none"
             stroke={item.stroke}
             strokeWidth="2"
+            strokeDasharray={item.dash}
+            vectorEffect="non-scaling-stroke"
             strokeLinejoin="round"
             strokeLinecap="round"
             points={item.points
@@ -583,7 +600,17 @@ function FeeChart({ series, scale, cap }: { series: Series[]; scale: bigint; cap
       <ul className="mt-2 flex flex-wrap gap-4 text-sm text-ink">
         {series.map((item) => (
           <li key={item.id} className="inline-flex items-center gap-2">
-            <span className={cx("h-1 w-6", item.swatch)} aria-hidden="true" />
+            <svg className="h-2 w-6 shrink-0" viewBox="0 0 24 8" aria-hidden="true">
+              <line
+                x1="0"
+                y1="4"
+                x2="24"
+                y2="4"
+                stroke={item.stroke}
+                strokeWidth="2"
+                strokeDasharray={item.dash}
+              />
+            </svg>
             {item.label}
           </li>
         ))}
@@ -598,8 +625,8 @@ function FeeChart({ series, scale, cap }: { series: Series[]; scale: bigint; cap
 
 function FeeTable({ series }: { series: Series[] }) {
   return (
-    <div className="mt-4 overflow-x-auto">
-      <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+    <div className="mt-5">
+      <table className="w-full table-fixed border-collapse text-left text-sm">
         <caption className="sr-only">Fee basis points by amount, sample data</caption>
         <thead className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">
           <tr>
@@ -607,7 +634,11 @@ function FeeTable({ series }: { series: Series[] }) {
               Amount
             </th>
             {series.map((item) => (
-              <th key={item.id} className="px-4 py-2 font-medium" scope="col">
+              <th
+                key={item.id}
+                className="px-1 py-2 font-medium normal-case tracking-normal sm:px-4"
+                scope="col"
+              >
                 {item.label}
               </th>
             ))}
@@ -630,7 +661,7 @@ function FeeTable({ series }: { series: Series[] }) {
                 return (
                   <td
                     key={item.id}
-                    className="px-4 py-2 font-mono tabular-nums text-ink"
+                    className="px-1 py-2 font-mono tabular-nums text-ink sm:px-4"
                     data-bps={point ? point.feeBps.toString() : undefined}
                     data-direction={item.id}
                   >
@@ -707,7 +738,7 @@ function bpsOf(series: readonly Series[], id: string, amount: bigint): string | 
 
 function unpublishedLede(deployment: DeploymentLoad): string {
   if (deployment.status === "ready") {
-    return "The hub address is published. Live balances and a deposit arrive with the pool flow.";
+    return "The hub address is published. Pool balances and deposits are pending.";
   }
   if (deployment.status === "invalid") return deployment.message;
   return "Pool balances appear after the hub is published.";

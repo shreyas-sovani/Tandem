@@ -12,10 +12,10 @@ export const metadata: Metadata = {
 export default function BridgePage() {
   return (
     <>
+      <BridgeView />
       <Suspense fallback={<p className="pt-2 text-sm text-muted">Loading the start steps.</p>}>
         <TryPanel />
       </Suspense>
-      <BridgeView />
     </>
   );
 }

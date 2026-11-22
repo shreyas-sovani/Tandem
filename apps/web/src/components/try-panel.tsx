@@ -236,25 +236,25 @@ export function TryPanel() {
 
   return (
     <section
-      className="border-b border-line pb-8 pt-2"
+      id="testnet-setup"
+      className="scroll-mt-6 py-10 sm:py-14"
       aria-labelledby="try-steps"
+      tabIndex={-1}
       data-try-panel={mode}
       data-deployment={deployment.status}
     >
-      <p className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-hub">Start</p>
-      <h2 id="try-steps" className="mt-2 font-display text-4xl font-bold tracking-tight text-ink">
-        Try it in 3 steps
+      <h2 id="try-steps" className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+        Wallet and test funds
       </h2>
       <p className="mt-3 max-w-2xl text-base text-muted">
-        Connect a wallet that holds a little testnet ETH, claim test tUSDC, then bridge it on the desk below.
+        Testnet ETH pays for claims and transfers. Use these faucets to fund your wallet with ETH and tUSDC.
       </p>
 
-      <ol className="mt-8 space-y-4">
-        <li className="rounded-sm border border-line bg-card p-4">
-          <h3 className="font-display text-2xl text-ink">1. Connect a wallet</h3>
+      <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+        <section className="min-w-0 border border-line bg-card p-4 sm:p-6">
+          <h3 className="font-display text-xl text-ink">Connect a wallet</h3>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Use the browser wallet already wired into this app. A little testnet ETH on each chain pays for the
-            claim and the bridge.
+            Connect your browser wallet and choose a faucet for your network.
           </p>
           {connected && address !== undefined ? (
             <p className="mt-3 text-sm text-ink">
@@ -276,10 +276,10 @@ export function TryPanel() {
               </li>
             ))}
           </ul>
-        </li>
+        </section>
 
-        <li className="rounded-sm border border-line bg-card p-4">
-          <h3 className="font-display text-2xl text-ink">2. Get test tUSDC</h3>
+        <section className="min-w-0 border border-line bg-card p-4 sm:p-6">
+          <h3 className="font-display text-xl text-ink">Get test tUSDC</h3>
           <p className="mt-2 max-w-2xl text-sm text-muted">
             {mock
               ? `The sample mint is ${formatTusdc(SAMPLE_FAUCET_AMOUNT)} tUSDC, then waits ${formatRemaining(SAMPLE_FAUCET_COOLDOWN_SEC)}. It stays in this browser.`
@@ -288,7 +288,10 @@ export function TryPanel() {
                 : "Get test tUSDC calls faucet() on the selected chain once the token is published."}
           </p>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-label="tUSDC balances">
+          <p id="tusdc-balances" className="mt-4 text-sm font-semibold text-ink">
+            {mock ? "Simulated balances" : "tUSDC balances"}
+          </p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2" role="group" aria-labelledby="tusdc-balances">
             {CHAINS.map((chainId) => (
               <BalanceCard
                 key={chainId}
@@ -315,8 +318,8 @@ export function TryPanel() {
                     type="button"
                     aria-pressed={selected === chainId}
                     className={cx(
-                      "inline-flex min-h-11 items-center rounded-sm border px-3 text-sm",
-                      selected === chainId ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink",
+                      "inline-flex min-h-11 items-center rounded-full border px-3 text-sm",
+                      selected === chainId ? "border-tide bg-tide text-tide-ink" : "border-line bg-ground text-ink",
                     )}
                     onClick={() => setPicked(chainId)}
                   >
@@ -338,7 +341,7 @@ export function TryPanel() {
               {pending ? "Claiming…" : "Get test tUSDC"}
             </button>
             {mock && !connected ? (
-              <Link href={hrefWithEth(pathname, params, !previewEmpty)} className={quietClass}>
+              <Link href={hrefWithEth(pathname, params, !previewEmpty)} scroll={false} className={quietClass}>
                 {previewEmpty ? "Clear the empty-ETH preview" : "Preview an empty ETH balance"}
               </Link>
             ) : null}
@@ -364,24 +367,13 @@ export function TryPanel() {
               {cooldownSentence(remaining)}
             </p>
           ) : null}
-        </li>
+        </section>
+      </div>
 
-        <li className="rounded-sm border border-line bg-card p-4">
-          <h3 className="font-display text-2xl text-ink">3. Bridge</h3>
-          <p className="mt-2 max-w-2xl text-sm text-muted">
-            The bridge desk on this page already takes the direction, the amount, and the timeline.
-          </p>
-          <a href="#bridge-desk" className={`${quietClass} mt-4`}>
-            Go to the bridge desk
-          </a>
-        </li>
-      </ol>
-
-      <p className="mt-4 text-sm text-ink">
-        <Link href="/proof" className="underline decoration-line underline-offset-4">
-          No wallet? See Proof
-        </Link>
-      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <a href="#bridge-desk" className={quietClass}>Back to the transfer</a>
+        <Link href="/proof" className={quietClass}>View transfer proof</Link>
+      </div>
     </section>
   );
 }
@@ -435,7 +427,7 @@ function BalanceCard({
   }
 
   return (
-    <div className="rounded-sm border border-line bg-paper px-3 py-3" data-chain={chainId}>
+    <div className="min-w-0 border border-line bg-ground px-3 py-3" data-chain={chainId}>
       <span
         className={cx("mb-2 block h-1 w-8", chainId === baseSepolia.id ? "bg-basechain" : "bg-unichain")}
         aria-hidden="true"
@@ -443,7 +435,6 @@ function BalanceCard({
       <p className="text-sm text-muted">{chainLabel(chainId)}</p>
       <p className="mt-1 font-mono text-lg tabular-nums text-ink" data-balance={raw ?? ""} data-sample={sample ? "true" : "false"}>
         {text}
-        {sample ? <span className="mt-1 block font-body text-sm text-muted">Sample data.</span> : null}
       </p>
     </div>
   );
@@ -470,7 +461,7 @@ function claimHold(input: {
     return "The token address is published. The claim waits until the public client for this chain is available.";
   }
   if (!input.connected) return "Connect a wallet to claim tUSDC.";
-  if (!input.onBridgeChain) return "Switch to Base Sepolia or Unichain Sepolia with the chain plates above.";
+  if (!input.onBridgeChain) return "Switch your wallet to Base Sepolia or Unichain Sepolia.";
   if (input.ethLoading) return "Reading the ETH balance.";
   if (input.ethFailed) return "The ETH balance could not be read.";
   return null;

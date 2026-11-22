@@ -1,44 +1,50 @@
 @import "tailwindcss";
 
 :root {
-  --paper: #d7e6e3;
-  --ink: #14262b;
-  --muted: #3c5658;
-  --card: #f4fbf9;
-  --line: #9db5b2;
-  --tide: #0b6e68;
-  --tide-ink: #f3fffd;
-  --signal: #b8431f;
-  --signal-wash: #f8e6dc;
-  --basechain: #1a4d86;
-  --unichain: #8a4b12;
-  --hub: #0b6e68;
+  --p-bg: #eef0f3;
+  --p-surface: #e2e5ea;
+  --p-ink: #0b0c0e;
+  --p-muted: #48515f;
+  --p-accent: #1f2de6;
+  --p-accent-ink: #ffffff;
+  --p-action: #1f2de6;
+  --p-action-ink: #ffffff;
+  --p-inv-bg: #0b0c0e;
+  --p-inv-surface: #17181a;
+  --p-inv-ink: #eef0f3;
+  --p-inv-muted: #8e8f92;
+  --p-inv-accent: #eef0f3;
+  --p-inv-accent-ink: #0b0c0e;
+  --p-inv-action: #eef0f3;
+  --p-inv-action-ink: #0b0c0e;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+  --ly-scale: 0.97;
+  --paper: var(--p-bg);
+  --bg: var(--paper);
+  --ink: var(--p-ink);
+  --muted: var(--p-muted);
+  --card: #ffffff;
+  --line: #c5cbd5;
+  --line-strong: #939eaf;
+  --tide: var(--p-accent);
+  --tide-ink: var(--p-accent-ink);
+  --action: var(--p-action);
+  --signal: #a33121;
+  --signal-wash: #fcece7;
+  --basechain: #124fdd;
+  --unichain: #a63060;
+  --hub: #124d61;
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #102226;
-    --ink: #e7f4f2;
-    --muted: #a9c4c0;
-    --card: #173238;
-    --line: #2e4c50;
-    --tide: #3dcec3;
-    --tide-ink: #06211f;
-    --signal: #ff8b62;
-    --signal-wash: #3a221b;
-    --basechain: #9ec0f5;
-    --unichain: #f0b27a;
-    --hub: #3dcec3;
-    color-scheme: dark;
-  }
-}
-
 @theme inline {
-  --font-display: var(--font-syne), "Avenir Next", sans-serif;
-  --font-body: var(--font-atkinson), "Avenir Next", sans-serif;
-  --font-mono: var(--font-plex), ui-monospace, monospace;
+  --font-display: var(--font-manrope), system-ui, sans-serif;
+  --font-body: var(--font-manrope), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
   --color-paper: var(--paper);
+  --color-ground: var(--paper);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-card: var(--card);
@@ -61,16 +67,44 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-atkinson), "Avenir Next", sans-serif;
-}
-
-:focus {
-  outline: none;
+  font-family: var(--font-manrope), system-ui, sans-serif;
 }
 
 :focus-visible {
   outline: 2px solid var(--tide);
   outline-offset: 3px;
+}
+
+.bridge-sky {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  --nav-h: 0px;
+  --g-kp: 0.72;
+  background-color: #dce8f7;
+}
+
+.hero .mo-lt__type {
+  max-width: 14ch;
+  font-size: clamp(2.625rem, 5.65vw, 5.25rem);
+  font-weight: var(--display-weight);
+  line-height: 1.02;
+  letter-spacing: var(--display-tracking-xl);
+}
+
+.btn:disabled {
+  transform: none !important;
+}
+
+.btn.btn--primary:disabled {
+  border-color: #cbd0ec;
+  background: #e1e4f7;
+  color: #48517c;
+  opacity: 1;
+}
+
+.btn.btn--secondary:disabled {
+  background: var(--card);
 }
 
 ::selection {

@@ -200,20 +200,20 @@ export async function loadPublicStatus(input: StatusInput): Promise<PublicStatus
     throw new Error("Previewing an RPC failure.");
   }
 
-  const failures = (
-    await Promise.all(readProbes.map((probe) => ping(probe.chain, probe.url, probe.label)))
-  ).filter((failure): failure is string => failure !== null);
-
-  if (failures.length > 0) {
-    throw new Error(failures.join(" "));
-  }
-
   if (input.mock) {
     return {
       phase: "ready",
       hub: { phase: "running" },
       routes: { phase: "known", pausedChainIds: [] },
     };
+  }
+
+  const failures = (
+    await Promise.all(readProbes.map((probe) => ping(probe.chain, probe.url, probe.label)))
+  ).filter((failure): failure is string => failure !== null);
+
+  if (failures.length > 0) {
+    throw new Error(failures.join(" "));
   }
 
   if (input.invalidMessage) {

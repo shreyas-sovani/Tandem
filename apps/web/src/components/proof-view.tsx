@@ -1,43 +1,82 @@
+const stages = [
+  {
+    key: "source",
+    label: "Source",
+    network: "Base Sepolia or Unichain Sepolia",
+    detail: "The source transaction submits the tUSDC transfer.",
+  },
+  {
+    key: "hub",
+    label: "Hub",
+    network: "Lasna",
+    detail: "A Reactive contract on Lasna settles the transfer.",
+  },
+  {
+    key: "destination",
+    label: "Destination",
+    network: "Unichain Sepolia or Base Sepolia",
+    detail: "The destination transaction fills the transfer on the other chain.",
+  },
+] as const;
+
 export function ProofView() {
   return (
-    <article className="pt-2">
-      <p className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-hub">Proof</p>
-      <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-ink">Measured loops</h1>
-      <p className="mt-3 max-w-2xl text-muted">
-        This page stays readable with no wallet. Counts and latencies appear after the bench publishes them.
-        Nothing here is a measured result yet.
-      </p>
-      <div className="mt-8 overflow-x-auto rounded-sm border border-line">
-        <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
-          <caption className="border-b border-line bg-card px-4 py-3 text-left font-display text-xl text-ink">
-            Summary
-          </caption>
-          <thead className="bg-card font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">
-            <tr>
-              <th className="px-4 py-2 font-medium">Mode</th>
-              <th className="px-4 py-2 font-medium">Direction</th>
-              <th className="px-4 py-2 font-medium">n</th>
-              <th className="px-4 py-2 font-medium">p50</th>
-              <th className="px-4 py-2 font-medium">p95</th>
-              <th className="px-4 py-2 font-medium">Success</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="px-4 py-6 text-muted" colSpan={6}>
-                No results are published yet.
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <section className="mt-6 max-w-2xl">
-        <h2 className="font-display text-2xl text-ink">What a loop will show</h2>
-        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">
-          <li>The source transaction on Base Sepolia or Unichain Sepolia.</li>
-          <li>The hub transaction on Lasna.</li>
-          <li>The destination fill, each with its explorer link.</li>
-        </ul>
+    <article>
+      <section
+        className="hero grid items-center py-7 sm:py-16 lg:min-h-[calc(100svh-5rem)]"
+        data-enter
+        aria-labelledby="proof-title"
+      >
+        <div className="w-full">
+          <div data-moment="liquid-type">
+            <h1
+              id="proof-title"
+              className="mo-lt__type font-display text-4xl font-bold tracking-tight text-ink sm:text-6xl"
+            >
+              Transfer proof
+            </h1>
+            <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">
+              Follow a tUSDC transfer from the source transaction through Lasna to the destination
+              fill.
+            </p>
+          </div>
+
+          <ol className="mt-6 grid sm:mt-8 md:grid-cols-3" aria-label="Transfer stages">
+            {stages.map((stage) => (
+              <li
+                key={stage.key}
+                className="relative ml-1.5 min-w-0 border-l border-tide pb-4 pl-5 last:border-transparent last:pb-0 md:ml-0 md:border-l-0 md:border-t md:pb-0 md:pl-0 md:pr-4 md:pt-6 md:last:pr-0"
+              >
+                <span
+                  className="absolute -left-1.5 top-0 block size-3 rounded-full border-2 border-tide bg-ground md:-top-1.5 md:left-0"
+                  aria-hidden="true"
+                />
+                <div className="h-full border border-line bg-card p-4 sm:p-6">
+                  <h2 className="font-display text-xl font-semibold text-ink">{stage.label}</h2>
+                  <p className="mt-2 text-sm font-semibold text-tide">{stage.network}</p>
+                  <p className="mt-3 text-sm leading-relaxed text-muted">{stage.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="border border-line bg-card p-5 sm:p-8" aria-labelledby="proof-results">
+        <h2
+          id="proof-results"
+          className="font-display text-2xl font-semibold tracking-tight text-ink"
+        >
+          Published results
+        </h2>
+        <p className="mt-4 border-l-2 border-tide bg-ground px-4 py-3 font-medium text-ink">
+          No results are published yet.
+        </p>
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted">
+          Published runs will include transfer counts, median and 95th percentile latency, and
+          success rates by direction. Each transfer will link to the source transaction, the Lasna
+          settlement, and the destination fill in their respective block explorers.
+        </p>
       </section>
     </article>
   );

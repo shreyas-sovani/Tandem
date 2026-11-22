@@ -4,7 +4,8 @@ import { PoolView } from "../../components/pool-view";
 
 export const metadata: Metadata = {
   title: "Pool",
-  description: "Pool, reserved, escrow, and target balances, the fee curve, and LP shares.",
+  description:
+    "Compare tUSDC liquidity on Base Sepolia and Unichain Sepolia, explore fees, and preview a liquidity deposit.",
 };
 
 export default function PoolPage() {

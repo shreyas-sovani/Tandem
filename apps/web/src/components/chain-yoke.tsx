@@ -6,7 +6,7 @@ import { BaseError, UserRejectedRequestError } from "viem";
 import { useConnection, useSwitchChain } from "wagmi";
 
 import { isBridgeChain, type WalletChainId } from "../network";
-import { cx } from "./classes";
+import { cx, quietClass } from "./classes";
 
 const plates: readonly { id: WalletChainId; name: string; hint: string }[] = [
   { id: baseSepolia.id, name: "Base Sepolia", hint: "Chain 84532" },
@@ -45,72 +45,42 @@ export function ChainYoke() {
   }
 
   return (
-    <section className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-6" aria-label="Chains">
-      <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-center">
-        {plates.map((plate, index) => {
+    <section aria-labelledby="wallet-chains">
+      <h2 id="wallet-chains" className="font-display text-lg font-semibold text-ink">Wallet chains</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        {plates.map((plate) => {
           const here = chainId === plate.id;
           const pending = pendingId === plate.id;
-          const plateBody = (
-            <>
-              <span
-                className={cx("mb-1 h-1 w-8", plate.id === baseSepolia.id ? "bg-basechain" : "bg-unichain")}
-                aria-hidden="true"
-              />
-              <span className="font-mono text-[0.65rem] uppercase tracking-[0.16em] opacity-80">
-                {here ? "Wallet here" : "Bridge chain"}
-              </span>
-              <span className="font-display text-xl leading-none">{plate.name}</span>
-              <span className="font-mono text-xs opacity-80">{plate.hint}</span>
-            </>
-          );
-          const className = cx(
-            "flex min-h-24 flex-1 flex-col items-start justify-center gap-1 rounded-sm border px-4 py-3 text-left",
-            here && "border-tide bg-tide text-tide-ink",
-            !here && wrongNetwork && "border-signal bg-signal-wash text-ink",
-            !here && !wrongNetwork && "border-line bg-card text-ink",
-          );
 
           return (
-            <div key={plate.id} className="contents">
-              {index === 1 ? <HubBead /> : null}
-              {index === 1 ? <span className="yoke-chain" aria-hidden="true" /> : null}
+            <div
+              key={plate.id}
+              className={cx("min-w-0 border p-3", here ? "border-tide" : "border-line")}
+              aria-current={here ? "true" : undefined}
+            >
+              <p className="font-semibold text-ink">{plate.name}</p>
+              <p className="mt-1 font-mono text-xs text-muted">{plate.hint}</p>
               {connected && !here ? (
                 <button
                   type="button"
-                  className={className}
+                  className={cx(quietClass, "mt-2", wrongNetwork && "border-signal")}
                   disabled={switchChain.isPending}
                   onClick={() => onSwitch(plate.id)}
                 >
-                  {plateBody}
-                  <span className="text-sm">{pending ? "Switching…" : `Switch to ${plate.name}`}</span>
+                  {pending ? "Switching…" : `Switch to ${plate.name}`}
                 </button>
-              ) : (
-                <div className={className} aria-current={here ? "true" : undefined}>
-                  {plateBody}
-                  {connected && here ? <span className="text-sm">Selected</span> : null}
-                </div>
-              )}
-              {index === 0 ? <span className="yoke-chain" aria-hidden="true" /> : null}
+              ) : null}
+              {here ? <p className="mt-2 text-sm font-semibold text-tide">Wallet network</p> : null}
             </div>
           );
         })}
+        <div className="border border-line p-3">
+          <p className="font-semibold text-ink">Lasna</p>
+          <p className="mt-1 font-mono text-xs text-muted">Chain {lasna.id}</p>
+          <p className="mt-2 text-sm text-muted">Settlement hub</p>
+        </div>
       </div>
-      {localError ? <p className="mt-3 text-sm text-signal">{localError}</p> : null}
-      {connected ? null : (
-        <p className="mt-3 text-sm text-muted">
-          Connect a wallet to move between Base Sepolia and Unichain Sepolia. Lasna stays a read.
-        </p>
-      )}
+      {localError ? <p role="status" className="mt-3 text-sm text-signal">{localError}</p> : null}
     </section>
-  );
-}
-
-function HubBead() {
-  return (
-    <div className="flex min-h-24 flex-col items-center justify-center rounded-sm border border-hub bg-card px-4 py-3 text-center md:max-w-48">
-      <span className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-hub">Hub read</span>
-      <span className="font-display text-xl leading-tight text-ink">Lasna</span>
-      <span className="mt-1 font-mono text-xs text-muted">{lasna.id}</span>
-    </div>
   );
 }

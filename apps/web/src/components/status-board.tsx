@@ -152,6 +152,28 @@ function describeRoutes(routes: RouteReading): { value: string; detail: string; 
   return { value: "Unreadable", detail: routes.message, token: "unavailable", tone: "signal" };
 }
 
+export function StatusSummary() {
+  const { deployment, preview, status } = useShell();
+  const connection = useConnection();
+  const mock = deployment.status === "mock";
+  const hub = hubView(status, mock, preview.hubPaused);
+  const route = routeView(status, mock, preview.routePaused);
+  const network = networkCell(connection);
+  const notices = [
+    status.phase === "error" ? "RPC error" : null,
+    hub.token === "hub-paused" ? hub.value : null,
+    route.token === "route-paused" ? route.value : null,
+    network.token === "wrong-network" ? network.value : null,
+    deployment.status === "invalid" ? "Deployment unreadable" : null,
+  ].filter(Boolean);
+
+  return (
+    <span aria-live="polite" className={cx("text-xs font-medium", notices.length ? "text-signal" : "text-muted")}>
+      {notices.length ? notices.join(" · ") : walletCell(connection).value}
+    </span>
+  );
+}
+
 export function StatusBoard() {
   const { deployment, preview, status, retryNow } = useShell();
   const connection = useConnection();
@@ -199,13 +221,13 @@ export function StatusBoard() {
   ];
 
   return (
-    <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6" aria-label="Desk status">
+    <section aria-label="Status details">
       <div className="flex flex-col gap-3">
         {wallet.token === "no-wallet" || wallet.token === "connecting" ? (
-          <Notice title="No wallet" tone="signal">
-            <p>Connect the browser wallet you want to bridge from.</p>
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm text-muted">Connect the browser wallet you want to bridge from.</p>
             <WalletButtons />
-          </Notice>
+          </div>
         ) : null}
         {connection.status === "connected" && !isBridgeChain(connection.chainId) ? (
           <Notice title="Wrong network" tone="signal">
@@ -218,8 +240,8 @@ export function StatusBoard() {
         ) : null}
         {status.phase === "error" ? (
           <Notice title="RPC error" tone="signal">
-            <p aria-live="polite">{countdownText(status.message, countdown)}</p>
-            <button type="button" className={quietClass} onClick={retryNow}>
+            <p>{countdownText(status.message, countdown)}</p>
+            <button type="button" className={`${quietClass} mt-2`} onClick={retryNow}>
               Retry now
             </button>
           </Notice>
@@ -235,30 +257,32 @@ export function StatusBoard() {
           </Notice>
         ) : null}
       </div>
-      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {cells.map((cell) => (
           <div
             key={cell.id}
             data-status={cell.id}
             data-value={cell.token}
             className={cx(
-              "rounded-sm border p-3",
+              "min-w-0 border p-3",
               cell.tone === "signal" && "border-signal bg-signal-wash",
-              cell.tone !== "signal" && "border-line bg-card",
+              cell.tone !== "signal" && "border-line bg-ground/40",
             )}
           >
             <dt className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-muted">{cell.label}</dt>
-            <dd className="mt-1 font-display text-2xl leading-none text-ink">{cell.value}</dd>
-            <p className="mt-2 text-sm text-muted">{cell.detail}</p>
-            {cell.id === "wallet" && connection.status === "connected" ? (
-              <>
-                <AddressLine address={connection.address} chainId={connection.chainId} />
-                <DisconnectButton />
-              </>
-            ) : null}
-            {cell.id === "hub" && deployment.status === "ready" ? (
-              <AddressLine address={deployment.hubAddress} chainId={lasna.id} />
-            ) : null}
+            <dd>
+              <p className="mt-1 font-display text-lg font-semibold leading-tight text-ink">{cell.value}</p>
+              <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">{cell.detail}</p>
+              {cell.id === "wallet" && connection.status === "connected" ? (
+                <>
+                  <AddressLine address={connection.address} chainId={connection.chainId} />
+                  <DisconnectButton />
+                </>
+              ) : null}
+              {cell.id === "hub" && deployment.status === "ready" ? (
+                <AddressLine address={deployment.hubAddress} chainId={lasna.id} />
+              ) : null}
+            </dd>
           </div>
         ))}
       </dl>
@@ -348,9 +372,8 @@ function countdownText(message: string, left: number | null): string {
 function Notice({ title, tone, children }: { title: string; tone: Tone; children: ReactNode }) {
   return (
     <div
-      role="status"
       className={cx(
-        "flex flex-col gap-3 rounded-sm border px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
+        "border px-4 py-3 [overflow-wrap:anywhere]",
         tone === "signal" ? "border-signal bg-signal-wash" : "border-line bg-card",
       )}
     >
@@ -417,7 +440,7 @@ function WalletButtons() {
           </button>
         );
       })}
-      {message ? <p className="w-full text-sm text-signal">{message}</p> : null}
+      {message ? <p role="status" className="w-full text-sm text-signal">{message}</p> : null}
     </div>
   );
 }
@@ -431,7 +454,7 @@ function AddressLine({ address, chainId }: { address: `0x${string}`; chainId: nu
       <span title={address}>{shortAddress(address)}</span>
       <button
         type="button"
-        className="underline decoration-line underline-offset-2"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center underline decoration-line underline-offset-2 hover:text-tide"
         onClick={() => {
           void navigator.clipboard.writeText(address).then(
             () => {
@@ -445,7 +468,7 @@ function AddressLine({ address, chainId }: { address: `0x${string}`; chainId: nu
         {copied ? "Copied" : "Copy"}
       </button>
       {href ? (
-        <a className="underline decoration-line underline-offset-2" href={href} target="_blank" rel="noreferrer">
+        <a className="inline-flex min-h-11 min-w-11 items-center justify-center underline decoration-line underline-offset-2 hover:text-tide" href={href} target="_blank" rel="noreferrer">
           Explorer
         </a>
       ) : null}

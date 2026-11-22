@@ -12,6 +12,7 @@ export default tseslint.config(
       "docs/**",
       "deployments/**",
       "results/**",
+      "apps/web/public/assets/taste/{backgrounds,moments,motion}/**",
     ],
   },
   eslint.configs.recommended,

@@ -6,10 +6,12 @@ import { Suspense, type ReactNode } from "react";
 
 import type { DeploymentLoad } from "../deployment";
 import { usePublicStatus } from "../use-public-status";
-import { cx } from "./classes";
+import { cx, quietClass } from "./classes";
 import { ChainYoke } from "./chain-yoke";
 import { NO_PREVIEW, ShellProvider, type PreviewFlags } from "./shell-context";
-import { StatusBoard } from "./status-board";
+import { StatusBoard, StatusSummary } from "./status-board";
+
+const wrap = "wrap mx-auto w-[calc(100%-2rem)] max-w-[1280px] sm:w-[calc(100%-3rem)]";
 
 const nav = [
   { href: "/", label: "Bridge" },
@@ -47,7 +49,7 @@ function SearchFrame({ deployment, children }: { deployment: DeploymentLoad; chi
     rpcError: states.includes("rpc-error"),
   };
   return (
-    <Frame deployment={deployment} preview={preview} probe>
+    <Frame deployment={deployment} preview={preview} query={params.toString()} probe>
       {children}
     </Frame>
   );
@@ -56,11 +58,13 @@ function SearchFrame({ deployment, children }: { deployment: DeploymentLoad; chi
 function Frame({
   deployment,
   preview,
+  query = "",
   probe,
   children,
 }: {
   deployment: DeploymentLoad;
   preview: PreviewFlags;
+  query?: string;
   probe: boolean;
   children: ReactNode;
 }) {
@@ -74,38 +78,37 @@ function Frame({
 
   return (
     <ShellProvider value={{ deployment, preview, status: watch.status, retryNow: watch.retryNow }}>
-      <div className="min-h-full" data-mock={deployment.status === "mock" ? "true" : "false"}>
+      <div className="flex min-h-dvh flex-col" data-mock={deployment.status === "mock" ? "true" : "false"}>
         <a className="skip-link" href="#content">
           Skip to content
         </a>
-        <Header />
-        {deployment.status === "mock" ? <MockBanner preview={preview} /> : null}
-        <ChainYoke />
-        <StatusBoard />
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-5xl px-4 pb-16 outline-none sm:px-6">
+        <Header mock={deployment.status === "mock"} />
+        <main id="content" tabIndex={-1} className={cx(wrap, "flex-1 pb-12 sm:pb-16")}>
           {children}
         </main>
+        <Utilities mock={deployment.status === "mock"} preview={preview} query={query} />
         <Footer />
       </div>
     </ShellProvider>
   );
 }
 
-function Header() {
+function Header({ mock }: { mock: boolean }) {
   const pathname = usePathname();
   return (
-    <header className="border-b border-line">
-      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-end justify-between gap-6 px-4 py-6 sm:px-6">
-        <div>
-          <p className="font-mono text-[0.65rem] uppercase tracking-[0.2em] text-hub">Testnet desk</p>
-          <Link href="/" className="font-display text-4xl font-extrabold leading-none tracking-tight text-ink">
-            Tandem
-          </Link>
-          <p className="mt-2 max-w-md text-sm text-muted">
-            Cross-chain intents for test stablecoin tUSDC, settled by a Reactive contract. No relayer to run.
-          </p>
-        </div>
-        <nav aria-label="Sections" className="flex flex-wrap gap-2">
+    <header className="border-b border-line bg-card">
+      <div className={cx(wrap, "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2")}>
+        <Link
+          href="/"
+          className="inline-flex min-h-11 items-center gap-2 font-display text-xl font-extrabold tracking-tight text-ink hover:text-tide"
+        >
+          <Ring />
+          Tandem
+        </Link>
+        <nav
+          aria-label="Sections"
+          className="order-last flex w-full gap-2 sm:order-none sm:ml-auto sm:w-auto"
+        >
           {nav.map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             return (
@@ -114,8 +117,8 @@ function Header() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "inline-flex min-h-11 items-center rounded-sm border px-4 text-sm",
-                  active ? "border-ink bg-ink text-paper" : "border-line bg-card text-ink",
+                  "inline-flex min-h-11 flex-1 items-center justify-center rounded-full border px-4 text-sm font-semibold hover:border-tide hover:text-tide sm:flex-none",
+                  active ? "border-tide bg-ground text-tide" : "border-line text-muted",
                 )}
               >
                 {item.label}
@@ -123,62 +126,102 @@ function Header() {
             );
           })}
         </nav>
+        {mock ? (
+          <span className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-xs text-muted sm:ml-4">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-tide" />
+            Mock mode
+          </span>
+        ) : null}
       </div>
     </header>
   );
 }
 
-function MockBanner({ preview }: { preview: PreviewFlags }) {
-  const pathname = usePathname();
+function Ring() {
   return (
-    <div className="border-b border-line bg-card">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-4 sm:px-6">
-        <p className="text-sm text-ink">
-          Mock mode. Quotes and pause flags are fixtures. A connected wallet still reports its real network.
-        </p>
-        <div className="flex flex-wrap gap-2" aria-label="Preview a fault">
-          <Link href={pathname} className="inline-flex min-h-11 items-center rounded-sm border border-line px-3 text-sm">
-            Clear preview
-          </Link>
-          {previewKeys.map((item) => {
-            const active = preview[item.key];
-            return (
-              <Link
-                key={item.state}
-                href={previewHref(pathname, preview, item.key)}
-                aria-pressed={active}
-                className={cx(
-                  "inline-flex min-h-11 items-center rounded-sm border px-3 text-sm",
-                  active ? "border-signal bg-signal-wash text-ink" : "border-line bg-paper text-ink",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+    <span
+      aria-hidden="true"
+      className="relative inline-block size-5 shrink-0 rounded-full border-2 border-current before:absolute before:inset-1 before:rounded-full before:border before:border-current"
+    />
+  );
+}
+
+function Utilities({ mock, preview, query }: { mock: boolean; preview: PreviewFlags; query: string }) {
+  return (
+    <div className={cx(wrap, "mb-10 sm:mb-14")}>
+      <details className="group border border-line bg-card">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm font-semibold hover:text-tide [&::-webkit-details-marker]:hidden">
+          <span>Wallet and network status</span>
+          <StatusSummary />
+          <span
+            aria-hidden="true"
+            className="ml-auto size-2 shrink-0 rotate-45 border-r-2 border-b-2 border-current group-open:-rotate-135"
+          />
+        </summary>
+        <div className="space-y-6 border-t border-line p-4 sm:p-6">
+          <StatusBoard />
+          <ChainYoke />
+          {mock ? <MockControls preview={preview} query={query} /> : null}
         </div>
-      </div>
+      </details>
     </div>
   );
 }
 
-function previewHref(pathname: string, preview: PreviewFlags, key: keyof PreviewFlags): string {
-  const next: PreviewFlags = { ...preview, [key]: !preview[key] };
-  const params = new URLSearchParams();
-  if (next.hubPaused) params.append("state", "hub-paused");
-  if (next.routePaused) params.append("state", "route-paused");
-  if (next.rpcError) params.append("state", "rpc-error");
-  const query = params.toString();
-  return query.length > 0 ? `${pathname}?${query}` : pathname;
+function MockControls({ preview, query }: { preview: PreviewFlags; query: string }) {
+  const pathname = usePathname();
+  return (
+    <section aria-labelledby="mock-controls">
+      <h2 id="mock-controls" className="font-display text-lg font-semibold text-ink">Mock fault controls</h2>
+      <p className="mt-1 text-sm text-muted">
+        Quotes and pause flags use test fixtures. When connected, your wallet reports its current network.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {previewKeys.map((item) => {
+          const active = preview[item.key];
+          return (
+            <Link
+              key={item.state}
+              href={previewHref(pathname, query, { ...preview, [item.key]: !active })}
+              scroll={false}
+              aria-label={active ? `${item.label} · On. Disable preview` : `${item.label}. Enable preview`}
+              className={cx(quietClass, active && "border-signal bg-signal-wash")}
+            >
+              {item.label}{active ? " · On" : ""}
+            </Link>
+          );
+        })}
+        <Link href={previewHref(pathname, query, NO_PREVIEW)} scroll={false} className={quietClass}>
+          Clear preview
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function previewHref(pathname: string, query: string, preview: PreviewFlags): string {
+  const params = new URLSearchParams(query);
+  for (const item of previewKeys) {
+    params.delete("state", item.state);
+    if (preview[item.key]) params.append("state", item.state);
+  }
+  const nextQuery = params.toString();
+  return nextQuery ? `${pathname}?${nextQuery}` : pathname;
 }
 
 function Footer() {
   return (
-    <footer className="border-t border-line">
-      <p className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-muted sm:px-6">
-        Tandem settles test stablecoin tUSDC with a Reactive contract on Lasna. No relayer to run. Prior art
-        includes GoBridge, Reactive react-bridge, Across, and Stargate.
-      </p>
+    <footer className="bg-ink text-paper">
+      <div className={cx(wrap, "grid gap-5 py-8 sm:py-10 md:grid-cols-2 md:items-start")}>
+        <p className="inline-flex items-center gap-2 font-display text-xl font-extrabold tracking-tight">
+          <Ring />
+          Tandem
+        </p>
+        <div className="max-w-md space-y-2 text-sm leading-relaxed">
+          <p>Tandem settles tUSDC transfers between Base Sepolia and Unichain Sepolia with a Reactive contract on Lasna.</p>
+          <p className="text-paper/75">Prior art includes GoBridge, Reactive react-bridge, Across, and Stargate.</p>
+        </div>
+      </div>
     </footer>
   );
 }
