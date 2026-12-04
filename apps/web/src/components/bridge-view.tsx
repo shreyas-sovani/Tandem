@@ -8,7 +8,9 @@ import {
   getLogsChunked,
   httpTransport,
   lasna,
+  OrderStatus,
   parseOrderOpened,
+  readOrder,
   readQuote,
   tandemSpokeAbi,
   unichainSepolia,
@@ -73,7 +75,7 @@ import {
   mockQuote,
   type MockLiquidity,
 } from "../fixtures";
-import { formatElapsed, formatEta, formatFaceValue, formatTier, formatTusdc } from "../format";
+import { formatElapsed, formatEta, formatFaceValue, formatTier, formatTusdc, shortAddress } from "../format";
 import { spokeAddress, tokenAddress } from "../deployment";
 import { chainLabel, rpcUrls, type WalletChainId } from "../network";
 import { previewPausedChainId } from "../protocol";
@@ -93,6 +95,15 @@ type DeskStep = {
   observedAtMs: number;
 };
 
+type TransferSnapshot = {
+  amount: bigint;
+  amountOut: bigint | null;
+  fee: bigint | null;
+  feeBps: bigint | null;
+  recipient: `0x${string}`;
+  orderId: Hash | null;
+};
+
 type Run = {
   startedAtMs: number;
   mode: RunMode;
@@ -108,6 +119,7 @@ type Run = {
   live: boolean;
   srcChainId: Direction["src"];
   dstChainId: Direction["dst"];
+  transfer: TransferSnapshot | null;
 };
 
 type SubmittedTx = {
@@ -217,8 +229,8 @@ function withLiveSteps(current: Run, incoming: readonly ChainTx[], queued: boole
   return added ? next : current;
 }
 
-function blockFloor(head: bigint): bigint {
-  return head > 20n ? head - 20n : 0n;
+function lookback(head: bigint, blocks: bigint): bigint {
+  return head > blocks ? head - blocks : 0n;
 }
 
 export function BridgeView() {
@@ -247,6 +259,7 @@ export function BridgeView() {
   const [watch, setWatch] = useState<WatchTarget | null>(null);
 
   const alive = useRef(true);
+  const searchFloor = useRef<{ lasna: bigint; dest: bigint } | null>(null);
   const timers = useRef<number[]>([]);
   const followLock = useRef(false);
 
@@ -422,11 +435,14 @@ export function BridgeView() {
     }
     const observedAtMs = Date.now();
     setRun((current) => {
-      if (!current?.live || current.steps.some((entry) => entry.kind === "source" && entry.txHash === hash)) {
-        return current;
+      if (!current?.live) return current;
+      let next = current;
+      if (orderId !== null && next.transfer && next.transfer.orderId !== orderId) {
+        next = { ...next, transfer: { ...next.transfer, orderId } };
       }
+      if (next.steps.some((entry) => entry.kind === "source" && entry.txHash === hash)) return next;
       return withLiveSteps(
-        current,
+        next,
         [{ kind: "source", label: "Source confirmed", chain: "src", txHash: hash }],
         false,
       );
@@ -451,20 +467,22 @@ export function BridgeView() {
           dstClient.getBlockNumber(),
         ]);
         if (cancelled) return;
+        const remembered = searchFloor.current;
         setWatch({
           orderId,
           startedAtMs: observedAtMs,
-          lasnaFrom: blockFloor(lasnaHead),
-          destFrom: blockFloor(destHead),
+          lasnaFrom: remembered?.lasna ?? lookback(lasnaHead, 500n),
+          destFrom: remembered?.dest ?? lookback(destHead, 2_500n),
           dstChainId,
         });
       } catch {
         if (cancelled) return;
+        const remembered = searchFloor.current;
         setWatch({
           orderId,
           startedAtMs: observedAtMs,
-          lasnaFrom: 0n,
-          destFrom: 0n,
+          lasnaFrom: remembered?.lasna ?? 0n,
+          destFrom: remembered?.dest ?? 0n,
           dstChainId,
         });
       }
@@ -501,7 +519,7 @@ export function BridgeView() {
         }),
         dstClient.getBlockNumber(),
       ]);
-      const destLogs =
+      let destLogs =
         destHead < target.destFrom
           ? []
           : await getLogsChunked(dstClient, {
@@ -511,6 +529,20 @@ export function BridgeView() {
               toBlock: destHead,
               chainId: target.dstChainId,
             });
+      if (!destLogs.some((log) => !log.removed) && destHead >= target.destFrom) {
+        const order = await readOrder(lasnaClient, deployment.hubAddress, target.orderId).catch(
+          () => null,
+        );
+        if (order?.status === OrderStatus.Filled) {
+          destLogs = await getLogsChunked(dstClient, {
+            address: dstSpoke,
+            topics: [null, target.orderId],
+            fromBlock: target.destFrom,
+            toBlock: destHead,
+            chainId: target.dstChainId,
+          });
+        }
+      }
       if (cancelled) return;
       const hub = stepsFromHubEvents(hubLogs);
       const filled = destLogs.find((log) => !log.removed);
@@ -629,6 +661,7 @@ export function BridgeView() {
         live: false,
         srcChainId: direction.src,
         dstChainId: direction.dst,
+        transfer: null,
       });
       schedule(openingScript(mode, verified), startedAtMs, mode);
       return;
@@ -638,6 +671,21 @@ export function BridgeView() {
     setActionError(null);
     const srcChainId = direction.src;
     const dstChainId = direction.dst;
+    searchFloor.current = null;
+    const lasnaClient = createPublicClient({
+      chain: lasna,
+      transport: httpTransport(rpcUrls.lasna),
+    });
+    const dstChain = dstChainId === baseSepolia.id ? baseSepolia : unichainSepolia;
+    const dstUrl = dstChainId === baseSepolia.id ? rpcUrls.baseSepolia : rpcUrls.unichainSepolia;
+    const dstClient = createPublicClient({ chain: dstChain, transport: httpTransport(dstUrl) });
+    void Promise.all([lasnaClient.getBlockNumber(), dstClient.getBlockNumber()])
+      .then(([lasnaHead, destHead]) => {
+        searchFloor.current = { lasna: lookback(lasnaHead, 20n), dest: lookback(destHead, 40n) };
+      })
+      .catch(() => {
+        searchFloor.current = null;
+      });
     bridgeWrite.writeContract(
       {
         abi: tandemSpokeAbi,
@@ -667,6 +715,14 @@ export function BridgeView() {
             live: true,
             srcChainId,
             dstChainId,
+            transfer: {
+              amount,
+              amountOut: quote?.amountOut ?? null,
+              fee: quote?.fee ?? null,
+              feeBps: quote?.feeBps ?? null,
+              recipient,
+              orderId: null,
+            },
           });
         },
         onError(error) {
@@ -727,8 +783,29 @@ export function BridgeView() {
     setRun(null);
   }
 
+  function closeTransfer() {
+    clearSample();
+    setActionError(null);
+    window.setTimeout(() => {
+      document.getElementById("bridge-desk")?.focus();
+    }, 0);
+  }
+
   const label = run ? outcomeLabel(run.phase, run.steps) : null;
   const filled = label === "Filled";
+  const showReceipt = run?.live === true && filled && run.transfer !== null;
+  const showProgress = run?.live === true && !showReceipt;
+
+  useEffect(() => {
+    if (!showProgress) return;
+    document.getElementById("bridge-progress")?.scrollIntoView({ block: "nearest" });
+  }, [showProgress, run?.startedAtMs]);
+
+  useEffect(() => {
+    if (!showReceipt) return;
+    document.getElementById("bridge-complete")?.scrollIntoView({ block: "nearest" });
+    document.getElementById("bridge-complete-ok")?.focus();
+  }, [showReceipt]);
   const clockMs = run ? (run.sampleNowMs ?? nowMs) : null;
   const refundIsReady = run !== null && clockMs !== null && refundReady(clockMs, run.deadlineSec);
   const pokeIsReady =
@@ -792,6 +869,11 @@ export function BridgeView() {
         </div>
 
         <div className="hero__art bridge-sky bg-topglow min-w-0 border border-line p-2 sm:p-5 lg:p-7">
+          {showReceipt && run?.transfer ? (
+            <TransferComplete run={run} transfer={run.transfer} onClose={closeTransfer} />
+          ) : showProgress && run ? (
+            <TransferProgress run={run} pendingHash={bridgeTx?.hash} nowMs={nowMs} />
+          ) : (
           <form
             id="bridge-desk"
             className="app-frame min-w-0 scroll-mt-6 border border-line bg-card shadow-[0_16px_44px_-24px_#1b3e86a8]"
@@ -1052,6 +1134,7 @@ export function BridgeView() {
               ) : null}
             </div>
           </form>
+          )}
         </div>
       </section>
 
@@ -1092,7 +1175,7 @@ export function BridgeView() {
         </section>
       ) : null}
 
-      {run && label ? (
+      {run && label && !run.live ? (
         <section
           id="bridge-timeline"
           className="mt-6 scroll-mt-6 border border-line bg-card p-4 sm:p-6"
@@ -1242,6 +1325,147 @@ export function BridgeView() {
         </section>
       ) : null}
     </>
+  );
+}
+
+function TransferProgress({
+  run,
+  pendingHash,
+  nowMs,
+}: {
+  run: Run;
+  pendingHash: Hash | undefined;
+  nowMs: number | null;
+}) {
+  const elapsed = nowMs !== null ? Math.max(0, nowMs - run.startedAtMs) : 0;
+  const steps =
+    run.steps.length > 0
+      ? run.steps
+      : pendingHash
+        ? [
+            {
+              kind: "source" as const,
+              label: "Source submitted",
+              chain: "src" as const,
+              txHash: pendingHash,
+              observedAtMs: run.startedAtMs,
+            },
+          ]
+        : [];
+
+  return (
+    <section
+      id="bridge-progress"
+      className="app-frame min-w-0 scroll-mt-6 border border-line bg-card p-4 shadow-[0_16px_44px_-24px_#1b3e86a8] sm:p-5"
+      aria-labelledby="bridge-progress-title"
+      data-outcome="In flight"
+    >
+      <p className="font-mono text-[0.625rem] uppercase tracking-wide text-tide">In progress</p>
+      <h2 id="bridge-progress-title" className="mt-2 font-display text-2xl font-bold tracking-tight text-ink" aria-live="polite">
+        Transfer submitted
+      </h2>
+      <p className="mt-2 text-sm text-muted">
+        Waiting for the destination payment. This card updates when each transaction confirms.
+      </p>
+      <p className="mt-3 font-mono text-sm tabular-nums text-ink">
+        {formatElapsed(elapsed)}
+        <span className="text-muted"> · {elapsed.toString()} ms</span>
+      </p>
+      {steps.length === 0 ? (
+        <p className="mt-4 text-sm text-muted">Waiting for the source transaction.</p>
+      ) : (
+        <ol className="mt-4 space-y-3">
+          {steps.map((entry) => {
+            const chainId = chainFor(entry.chain, run.srcChainId, run.dstChainId);
+            return (
+              <li key={`${entry.kind}-${entry.txHash}`} data-step={entry.kind} className="border-t border-line pt-3">
+                <p className="text-sm font-semibold text-ink">{entry.label}</p>
+                <p className="mt-1 break-all font-mono text-xs text-muted">{entry.txHash}</p>
+                <a
+                  className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-tide underline decoration-tide/35 underline-offset-4"
+                  href={explorerTx(chainId, entry.txHash)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View on {chainLabel(chainId)}
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function TransferComplete({
+  run,
+  transfer,
+  onClose,
+}: {
+  run: Run;
+  transfer: TransferSnapshot;
+  onClose: () => void;
+}) {
+  const elapsed = run.finishedAtMs !== null ? run.finishedAtMs - run.startedAtMs : 0;
+  const rows = [
+    ["Sent", `${formatTusdc(transfer.amount)} tUSDC`],
+    transfer.amountOut !== null ? ["Received", `${formatTusdc(transfer.amountOut)} tUSDC`] : null,
+    transfer.fee !== null
+      ? ["Fee", `${formatTusdc(transfer.fee)} tUSDC${transfer.feeBps !== null ? ` · ${transfer.feeBps.toString()} bps` : ""}`]
+      : null,
+    ["From", chainLabel(run.srcChainId)],
+    ["To", chainLabel(run.dstChainId)],
+    ["Recipient", shortAddress(transfer.recipient)],
+    ["Time", formatElapsed(elapsed)],
+  ].filter((row): row is [string, string] => row !== null);
+
+  return (
+    <section
+      id="bridge-complete"
+      className="app-frame min-w-0 scroll-mt-6 border border-line bg-card p-4 shadow-[0_16px_44px_-24px_#1b3e86a8] sm:p-5"
+      aria-labelledby="bridge-complete-title"
+      data-outcome="Filled"
+    >
+      <p className="font-mono text-[0.625rem] uppercase tracking-wide text-tide">Completed</p>
+      <h2 id="bridge-complete-title" className="mt-2 font-display text-2xl font-bold tracking-tight text-ink" aria-live="polite">
+        Transfer complete
+      </h2>
+      <p className="mt-2 text-sm text-muted">
+        {formatTusdc(transfer.amountOut ?? transfer.amount)} tUSDC is on {chainLabel(run.dstChainId)}.
+      </p>
+      <dl className="mt-4">
+        {rows.map(([name, value]) => (
+          <div key={name} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-t border-line py-2.5">
+            <dt className="text-xs text-muted">{name}</dt>
+            <dd className="break-words font-mono text-sm text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3 className="mt-4 font-display text-lg font-semibold text-ink">Transactions</h3>
+      <ol className="mt-2 space-y-3">
+        {run.steps.map((entry, index) => {
+          const chainId = chainFor(entry.chain, run.srcChainId, run.dstChainId);
+          return (
+            <li key={`${entry.kind}-${index.toString()}`} data-step={entry.kind} className="border-t border-line pt-3">
+              <p className="text-sm font-semibold text-ink">{entry.label}</p>
+              <p className="mt-1 break-all font-mono text-xs text-muted">{entry.txHash}</p>
+              <a
+                className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-tide underline decoration-tide/35 underline-offset-4"
+                href={explorerTx(chainId, entry.txHash)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                View on {chainLabel(chainId)}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+      <button id="bridge-complete-ok" type="button" className={cx(actionClass, "mt-5 w-full")} onClick={onClose}>
+        OK
+      </button>
+    </section>
   );
 }
 
