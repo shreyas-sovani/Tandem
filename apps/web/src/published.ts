@@ -33,6 +33,12 @@ export async function loadPublished(): Promise<DeploymentLoad> {
         baseSepolia: deployments.spokes["84532"].token,
         unichainSepolia: deployments.spokes["1301"].token,
       },
+      spokes: {
+        baseSepolia: deployments.spokes["84532"].address,
+        unichainSepolia: deployments.spokes["1301"].address,
+      },
+      minOrder: deployments.hubParams.minOrder,
+      maxOrder: deployments.hubParams.maxOrder,
       faucetAmount: deployments.asset.faucetAmount,
       faucetCooldownSec: deployments.asset.faucetCooldownSec,
     };

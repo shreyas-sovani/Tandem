@@ -1,12 +1,42 @@
 "use client";
 
-import { baseSepolia, explorerTx, lasna, unichainSepolia, Tier } from "@tandem/sdk";
+import {
+  baseSepolia,
+  erc20Abi,
+  explorerTx,
+  findHubTxs,
+  getLogsChunked,
+  httpTransport,
+  lasna,
+  parseOrderOpened,
+  readQuote,
+  tandemSpokeAbi,
+  unichainSepolia,
+  Tier,
+  type Quote,
+} from "@tandem/sdk";
 import { useEffect, useRef, useState } from "react";
-import { BaseError, UserRejectedRequestError } from "viem";
-import { injected, useConnect, useConnection, useConnectors, useSwitchChain } from "wagmi";
+import {
+  BaseError,
+  UserRejectedRequestError,
+  createPublicClient,
+  encodeEventTopics,
+  type Hash,
+} from "viem";
+import {
+  injected,
+  useConnect,
+  useConnection,
+  useConnectors,
+  useReadContract,
+  useSwitchChain,
+  useWaitForTransactionReceipt,
+  useWriteContract,
+} from "wagmi";
 
 import {
   DEFAULT_DEADLINE_MINUTES,
+  MAX_FEE_CAP_BPS,
   MIN_DEADLINE_BUFFER_SEC,
   QUOTE_REFRESH_MS,
   bridgeGate,
@@ -24,9 +54,11 @@ import {
   refundReady,
   runMode,
   sampleHash,
+  stepsFromHubEvents,
   usableRecipient,
   type BlockReason,
   type ChainRole,
+  type ChainTx,
   type FollowUp,
   type Phase,
   type RunMode,
@@ -42,7 +74,8 @@ import {
   type MockLiquidity,
 } from "../fixtures";
 import { formatElapsed, formatEta, formatFaceValue, formatTier, formatTusdc } from "../format";
-import { chainLabel, type WalletChainId } from "../network";
+import { spokeAddress, tokenAddress } from "../deployment";
+import { chainLabel, rpcUrls, type WalletChainId } from "../network";
 import { previewPausedChainId } from "../protocol";
 import { actionClass, cx, quietClass } from "./classes";
 import { useShell } from "./shell-context";
@@ -72,7 +105,26 @@ type Run = {
   followUp: FollowUp | null;
   finishedAtMs: number | null;
   queuePosition: bigint | null;
+  live: boolean;
+  srcChainId: Direction["src"];
+  dstChainId: Direction["dst"];
 };
+
+type SubmittedTx = {
+  hash: Hash;
+  chainId: Direction["src"];
+  dstChainId: Direction["dst"];
+};
+
+type WatchTarget = {
+  orderId: Hash;
+  startedAtMs: number;
+  lasnaFrom: bigint;
+  destFrom: bigint;
+  dstChainId: Direction["dst"];
+};
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
 
 const baseToUni: Direction = { src: baseSepolia.id, dst: unichainSepolia.id };
 
@@ -138,6 +190,37 @@ function applyStep(
   };
 }
 
+function withLiveSteps(current: Run, incoming: readonly ChainTx[], queued: boolean): Run {
+  let next = current;
+  if (queued && next.mode !== "queue" && next.mode !== "refund") {
+    next = { ...next, mode: "queue" };
+  }
+  let added = next !== current;
+  for (const item of incoming) {
+    if (next.steps.some((entry) => entry.kind === item.kind && entry.txHash === item.txHash)) continue;
+    const observedAtMs = Date.now();
+    const steps = [...next.steps, { ...item, observedAtMs }];
+    const paid = steps.some((entry) => entry.kind === "destination");
+    const phase = phaseAfter(item.kind, next.mode);
+    const safePhase = phase === "filled" && !paid ? next.phase : phase;
+    next = {
+      ...next,
+      steps,
+      phase: safePhase,
+      fillRequestedAtMs:
+        item.kind === "fill" ? (next.fillRequestedAtMs ?? observedAtMs) : next.fillRequestedAtMs,
+      finishedAtMs:
+        safePhase === "filled" || safePhase === "refunded" ? observedAtMs : next.finishedAtMs,
+    };
+    added = true;
+  }
+  return added ? next : current;
+}
+
+function blockFloor(head: bigint): bigint {
+  return head > 20n ? head - 20n : 0n;
+}
+
 export function BridgeView() {
   const shell = useShell();
   const connection = useConnection();
@@ -150,12 +233,18 @@ export function BridgeView() {
   const [recipientDraft, setRecipientDraft] = useState<string | null>(null);
   const [maxFeeDraft, setMaxFeeDraft] = useState("");
   const [maxFeeEdited, setMaxFeeEdited] = useState(false);
-  const [approvedAmount, setApprovedAmount] = useState(0n);
+  const [sampleApproved, setSampleApproved] = useState(0n);
   const [refreshIndex, setRefreshIndex] = useState(0);
   const [quotedAt, setQuotedAt] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [summary, setSummary] = useState<unknown>(null);
   const [run, setRun] = useState<Run | null>(null);
+  const [liveQuote, setLiveQuote] = useState<Quote | null>(null);
+  const [quoteNote, setQuoteNote] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [approveTx, setApproveTx] = useState<SubmittedTx | null>(null);
+  const [bridgeTx, setBridgeTx] = useState<SubmittedTx | null>(null);
+  const [watch, setWatch] = useState<WatchTarget | null>(null);
 
   const alive = useRef(true);
   const timers = useRef<number[]>([]);
@@ -171,13 +260,43 @@ export function BridgeView() {
   const amount = parseTusdcInput(amountText);
   const minutes = parseMinutes(minutesText);
   const recipient = usableRecipient(recipientText);
-  const quote = mock && amount !== null ? mockQuote(direction.src, amount, liquidity) : null;
+  const account = connected ? connection.address : undefined;
+  const minOrder = deployment.status === "ready" ? BigInt(deployment.minOrder) : MOCK_MIN_ORDER;
+  const maxOrder = deployment.status === "ready" ? BigInt(deployment.maxOrder) : MOCK_MAX_ORDER;
+  const token = tokenAddress(deployment, direction.src);
+  const spoke = spokeAddress(deployment, direction.src);
+  const sampleQuote = mock && amount !== null ? mockQuote(direction.src, amount, liquidity) : null;
+  const quote = mock ? sampleQuote : liveQuote;
   const maxFeeText = maxFeeEdited
     ? maxFeeDraft
     : quote
       ? defaultMaxFeeBps(quote.feeBps).toString()
-      : "";
+      : mock
+        ? ""
+        : MAX_FEE_CAP_BPS.toString();
   const maxFeeBps = parseBps(maxFeeText);
+  const allowanceQuery = useReadContract({
+    address: token ?? ZERO_ADDRESS,
+    abi: erc20Abi,
+    functionName: "allowance",
+    args: [account ?? ZERO_ADDRESS, spoke ?? ZERO_ADDRESS],
+    chainId: direction.src,
+    query: {
+      enabled: !mock && account !== undefined && token !== null && spoke !== null,
+    },
+  });
+  const approveWrite = useWriteContract();
+  const bridgeWrite = useWriteContract();
+  const approveReceipt = useWaitForTransactionReceipt({
+    hash: approveTx?.hash,
+    chainId: approveTx?.chainId,
+  });
+  const bridgeReceipt = useWaitForTransactionReceipt({
+    hash: bridgeTx?.hash,
+    chainId: bridgeTx?.chainId,
+  });
+  const chainAllowance = !mock && typeof allowanceQuery.data === "bigint" ? allowanceQuery.data : 0n;
+  const approvedAmount = mock ? sampleApproved : chainAllowance;
   const wrongNetwork = connected && walletChainId !== direction.src;
   const hubPaused =
     (mock && shell.preview.hubPaused) ||
@@ -189,14 +308,15 @@ export function BridgeView() {
       shell.status.routes.pausedChainIds.includes(direction.dst));
   const rpcUnconfirmed = (mock && shell.preview.rpcError) || shell.status.phase === "error";
   const gate = bridgeGate({
-    mock,
+    flowPublished: mock || deployment.status === "ready",
+    needsWallet: !mock && !connected,
     wrongNetwork,
     hubPaused,
     routePaused,
     rpcUnconfirmed,
     amount,
-    minOrder: MOCK_MIN_ORDER,
-    maxOrder: MOCK_MAX_ORDER,
+    minOrder,
+    maxOrder,
     recipientOk: recipient !== null,
     maxFeeBps,
     quoteFeeBps: quote?.feeBps ?? null,
@@ -217,7 +337,8 @@ export function BridgeView() {
     summary !== null && etaMode !== null ? readSummaryEta(summary, directionKey, etaMode) : null;
   const refreshAgeSec =
     nowMs !== null && quotedAt !== null ? Math.max(0, Math.floor((nowMs - quotedAt) / 1000)) : null;
-  const withinBounds = amount !== null && amount >= MOCK_MIN_ORDER && amount <= MOCK_MAX_ORDER;
+  const withinBounds = amount !== null && amount >= minOrder && amount <= maxOrder;
+  const busy = approveWrite.isPending || bridgeWrite.isPending || (run?.live === true && run.finishedAtMs === null);
   const covered = amount !== null && approvedAmount >= amount;
   const resolved = quote ? runMode(path, quote.fillableNow) : "fill";
 
@@ -231,12 +352,11 @@ export function BridgeView() {
   }, []);
 
   useEffect(() => {
-    if (!mock) return;
     const delay = stopwatchRunning ? 100 : 1_000;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), delay);
     return () => window.clearInterval(id);
-  }, [mock, stopwatchRunning]);
+  }, [stopwatchRunning]);
 
   useEffect(() => {
     if (!mock) return;
@@ -250,7 +370,178 @@ export function BridgeView() {
   }, [mock, direction.src, direction.dst, amountText, path]);
 
   useEffect(() => {
-    if (!mock) return;
+    if (mock || deployment.status !== "ready") return;
+    if (amount === null || amount < minOrder || amount > maxOrder) {
+      setLiveQuote(null);
+      setQuoteNote(null);
+      return;
+    }
+    setLiveQuote(null);
+    let cancelled = false;
+    const client = createPublicClient({
+      chain: lasna,
+      transport: httpTransport(rpcUrls.lasna),
+    });
+    const load = (replace: boolean) => {
+      void readQuote(client, deployment.hubAddress, BigInt(direction.src), BigInt(direction.dst), amount)
+        .then((value) => {
+          if (cancelled) return;
+          setLiveQuote(value);
+          setQuoteNote(null);
+          setQuotedAt(Date.now());
+          setRefreshIndex((valueIndex) => valueIndex + 1);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          if (replace) setLiveQuote(null);
+          setQuoteNote("The hub did not return a quote. Max fee stays at 100 bps until it does.");
+        });
+    };
+    load(true);
+    const id = window.setInterval(() => load(false), QUOTE_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [mock, deployment, amount, minOrder, maxOrder, direction.src, direction.dst]);
+
+  useEffect(() => {
+    if (!approveReceipt.isSuccess || approveTx === null) return;
+    void allowanceQuery.refetch();
+  }, [approveReceipt.isSuccess, approveTx, allowanceQuery.refetch]);
+
+  useEffect(() => {
+    if (!bridgeReceipt.isSuccess || !bridgeReceipt.data || bridgeTx === null) return;
+    const receipt = bridgeReceipt.data;
+    const hash = bridgeTx.hash;
+    let orderId: Hash | null = null;
+    try {
+      orderId = parseOrderOpened(receipt).orderId;
+    } catch {
+      orderId = null;
+    }
+    const observedAtMs = Date.now();
+    setRun((current) => {
+      if (!current?.live || current.steps.some((entry) => entry.kind === "source" && entry.txHash === hash)) {
+        return current;
+      }
+      return withLiveSteps(
+        current,
+        [{ kind: "source", label: "Source confirmed", chain: "src", txHash: hash }],
+        false,
+      );
+    });
+    if (orderId === null) {
+      setActionError("The bridge confirmed, but the receipt had no order id.");
+      return;
+    }
+    const dstChainId = bridgeTx.dstChainId ?? direction.dst;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const lasnaClient = createPublicClient({
+          chain: lasna,
+          transport: httpTransport(rpcUrls.lasna),
+        });
+        const dstChain = dstChainId === baseSepolia.id ? baseSepolia : unichainSepolia;
+        const dstUrl = dstChainId === baseSepolia.id ? rpcUrls.baseSepolia : rpcUrls.unichainSepolia;
+        const dstClient = createPublicClient({ chain: dstChain, transport: httpTransport(dstUrl) });
+        const [lasnaHead, destHead] = await Promise.all([
+          lasnaClient.getBlockNumber(),
+          dstClient.getBlockNumber(),
+        ]);
+        if (cancelled) return;
+        setWatch({
+          orderId,
+          startedAtMs: observedAtMs,
+          lasnaFrom: blockFloor(lasnaHead),
+          destFrom: blockFloor(destHead),
+          dstChainId,
+        });
+      } catch {
+        if (cancelled) return;
+        setWatch({
+          orderId,
+          startedAtMs: observedAtMs,
+          lasnaFrom: 0n,
+          destFrom: 0n,
+          dstChainId,
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [bridgeReceipt.isSuccess, bridgeReceipt.data, bridgeTx]);
+
+  useEffect(() => {
+    if (watch === null || deployment.status !== "ready") return;
+    if (run?.live !== true || run.finishedAtMs !== null) return;
+    const target = watch;
+    const dstSpoke = spokeAddress(deployment, target.dstChainId);
+    if (dstSpoke === null) return;
+    let cancelled = false;
+    const lasnaClient = createPublicClient({
+      chain: lasna,
+      transport: httpTransport(rpcUrls.lasna),
+    });
+    const dstChain = target.dstChainId === baseSepolia.id ? baseSepolia : unichainSepolia;
+    const dstUrl = target.dstChainId === baseSepolia.id ? rpcUrls.baseSepolia : rpcUrls.unichainSepolia;
+    const dstClient = createPublicClient({ chain: dstChain, transport: httpTransport(dstUrl) });
+    const topics = encodeEventTopics({
+      abi: tandemSpokeAbi,
+      eventName: "OrderFilled",
+      args: { orderId: target.orderId },
+    });
+
+    const tick = async () => {
+      const [hubLogs, destHead] = await Promise.all([
+        findHubTxs(lasnaClient, deployment.hubAddress, target.orderId, target.lasnaFrom, {
+          chainId: lasna.id,
+        }),
+        dstClient.getBlockNumber(),
+      ]);
+      const destLogs =
+        destHead < target.destFrom
+          ? []
+          : await getLogsChunked(dstClient, {
+              address: dstSpoke,
+              topics,
+              fromBlock: target.destFrom,
+              toBlock: destHead,
+              chainId: target.dstChainId,
+            });
+      if (cancelled) return;
+      const hub = stepsFromHubEvents(hubLogs);
+      const filled = destLogs.find((log) => !log.removed);
+      const incoming = filled
+        ? [
+            ...hub.steps,
+            {
+              kind: "destination" as const,
+              label: "Destination paid",
+              chain: "dst" as const,
+              txHash: filled.transactionHash,
+            },
+          ]
+        : hub.steps;
+      setRun((current) => {
+        if (!current?.live || current.startedAtMs > target.startedAtMs) return current;
+        return withLiveSteps(current, incoming, hub.queued);
+      });
+    };
+
+    void tick().catch(() => undefined);
+    const id = window.setInterval(() => {
+      void tick().catch(() => undefined);
+    }, 2_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [watch, deployment, run?.live, run?.finishedAtMs]);
+
+  useEffect(() => {
     let cancelled = false;
     void fetch("/results/summary.json")
       .then(async (response) => {
@@ -264,7 +555,7 @@ export function BridgeView() {
     return () => {
       cancelled = true;
     };
-  }, [mock]);
+  }, []);
 
   function clearTimers() {
     for (const id of timers.current) window.clearTimeout(id);
@@ -282,36 +573,109 @@ export function BridgeView() {
   }
 
   function onApprove() {
-    if (!mock || gate.approve.length > 0 || amount === null) return;
-    setApprovedAmount(amount);
+    if (gate.approve.length > 0 || amount === null || busy) return;
+    if (mock) {
+      setSampleApproved(amount);
+      return;
+    }
+    if (token === null || spoke === null) return;
+    setActionError(null);
+    approveWrite.writeContract(
+      {
+        abi: erc20Abi,
+        address: token,
+        functionName: "approve",
+        args: [spoke, amount],
+        chainId: direction.src,
+      },
+      {
+        onSuccess(hash) {
+          setApproveTx({ hash, chainId: direction.src, dstChainId: direction.dst });
+        },
+        onError(error) {
+          setActionError(
+            rejected(error) ? "The wallet closed the request." : "The approval did not go through.",
+          );
+        },
+      },
+    );
   }
 
   function onBridge() {
-    if (!mock || gate.bridge.length > 0 || amount === null || minutes === null || quote === null)
-      return;
+    if (gate.bridge.length > 0 || amount === null || minutes === null || busy) return;
     const nowSec = Math.floor(Date.now() / 1000);
     const deadlineSec = nowSec + minutes * 60;
     if (deadlineSec < nowSec + MIN_DEADLINE_BUFFER_SEC) return;
-    clearTimers();
-    followLock.current = false;
-    const startedAtMs = Date.now();
-    const mode = runMode(path, quote.fillableNow);
-    const verified = quote.tier === Tier.Verified;
-    setNowMs(startedAtMs);
-    setRun({
-      startedAtMs,
-      mode,
-      verified,
-      phase: "running",
-      steps: [],
-      deadlineSec,
-      fillRequestedAtMs: null,
-      sampleNowMs: null,
-      followUp: null,
-      finishedAtMs: null,
-      queuePosition: queuePosition(quote),
-    });
-    schedule(openingScript(mode, verified), startedAtMs, mode);
+    if (mock) {
+      if (quote === null) return;
+      clearTimers();
+      followLock.current = false;
+      const startedAtMs = Date.now();
+      const mode = runMode(path, quote.fillableNow);
+      const verified = quote.tier === Tier.Verified;
+      setNowMs(startedAtMs);
+      setRun({
+        startedAtMs,
+        mode,
+        verified,
+        phase: "running",
+        steps: [],
+        deadlineSec,
+        fillRequestedAtMs: null,
+        sampleNowMs: null,
+        followUp: null,
+        finishedAtMs: null,
+        queuePosition: queuePosition(quote),
+        live: false,
+        srcChainId: direction.src,
+        dstChainId: direction.dst,
+      });
+      schedule(openingScript(mode, verified), startedAtMs, mode);
+      return;
+    }
+    if (spoke === null || recipient === null || maxFeeBps === null) return;
+    if (maxFeeBps > 65_535n) return;
+    setActionError(null);
+    const srcChainId = direction.src;
+    const dstChainId = direction.dst;
+    bridgeWrite.writeContract(
+      {
+        abi: tandemSpokeAbi,
+        address: spoke,
+        functionName: "bridge",
+        args: [BigInt(dstChainId), recipient, amount, Number(maxFeeBps), BigInt(deadlineSec)],
+        chainId: srcChainId,
+      },
+      {
+        onSuccess(hash) {
+          const startedAtMs = Date.now();
+          setWatch(null);
+          setNowMs(startedAtMs);
+          setBridgeTx({ hash, chainId: srcChainId, dstChainId });
+          setRun({
+            startedAtMs,
+            mode: quote && !quote.fillableNow ? "queue" : "fill",
+            verified: quote?.tier === Tier.Verified,
+            phase: "running",
+            steps: [],
+            deadlineSec,
+            fillRequestedAtMs: null,
+            sampleNowMs: null,
+            followUp: null,
+            finishedAtMs: null,
+            queuePosition: quote ? queuePosition(quote) : null,
+            live: true,
+            srcChainId,
+            dstChainId,
+          });
+        },
+        onError(error) {
+          setActionError(
+            rejected(error) ? "The wallet closed the request." : "The bridge did not go through.",
+          );
+        },
+      },
+    );
   }
 
   function onFollowUp(action: FollowUp) {
@@ -359,6 +723,7 @@ export function BridgeView() {
   function clearSample() {
     clearTimers();
     followLock.current = false;
+    setWatch(null);
     setRun(null);
   }
 
@@ -571,9 +936,8 @@ export function BridgeView() {
                 </div>
               </details>
 
-              {mock ? (
-                <section aria-label="Sample quote" data-quote-refresh={refreshIndex} className="space-y-2">
-                  <p className="font-mono text-[0.625rem] uppercase tracking-wide text-muted">Sample quote</p>
+              <section aria-label={mock ? "Sample quote" : "Quote"} data-quote-refresh={refreshIndex} className="space-y-2">
+                  <p className="font-mono text-[0.625rem] uppercase tracking-wide text-muted">{mock ? "Sample quote" : "Quote"}</p>
                   {quote ? (
                     <>
                       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 leading-snug">
@@ -597,15 +961,20 @@ export function BridgeView() {
                                 ? "Fillable now"
                                 : `Queue position ${(queuePosition(quote) ?? 1n).toString()}`}
                         </span>
-                        {" · "}{formatEta(measured ? measured.p50 : mockEtaMs(quote))} {measured ? "measured p50" : "sample ETA"}
+                        {" · "}
+                        {measured
+                          ? `${formatEta(measured.p50)} measured p50`
+                          : mock
+                            ? `${formatEta(mockEtaMs(quote))} sample ETA`
+                            : "hub quote"}
                       </p>
                       <details className="text-xs text-muted">
                         <summary className="min-h-11 cursor-pointer content-center font-semibold text-tide underline underline-offset-4">Quote details</summary>
                         <div className="mt-2 space-y-1">
                           <p>Refreshes every 3 seconds{refreshAgeSec !== null ? ` · Updated ${refreshAgeSec}s ago` : ""}</p>
-                          <p>Destination inventory {formatTusdc(quote.destinationAvailable)} tUSDC · sample</p>
+                          <p>Destination inventory {formatTusdc(quote.destinationAvailable)} tUSDC{mock ? " · sample" : ""}</p>
                           <p>Receive face value {formatFaceValue(quote.amountOut)} · Fee face value {formatFaceValue(quote.fee)}</p>
-                          {measured ? <p>ETA from summary.json, n={measured.n.toString()}.</p> : <p>ETA uses the sample fixture.</p>}
+                          {measured ? <p>ETA from summary.json, n={measured.n.toString()}.</p> : mock ? <p>ETA uses the sample fixture.</p> : null}
                           {withinBounds && quote.tier === Tier.Verified && quote.fillableNow && !hubPaused && !routePaused ? (
                             <p>Verified transfers include a source reconfirmation before the fill.</p>
                           ) : null}
@@ -614,35 +983,32 @@ export function BridgeView() {
                     </>
                   ) : (
                     <p className="text-sm text-muted">
-                      Enter {formatTusdc(MOCK_MIN_ORDER)} to {formatTusdc(MOCK_MAX_ORDER)} tUSDC to price this sample.
+                      {mock
+                        ? `Enter ${formatTusdc(minOrder)} to ${formatTusdc(maxOrder)} tUSDC to price this sample.`
+                        : deployment.status === "invalid"
+                          ? deployment.message
+                          : deployment.status !== "ready"
+                            ? "A live quote appears after the hub is published."
+                            : withinBounds
+                              ? (quoteNote ?? "Reading the quote from the hub.")
+                              : `Enter ${formatTusdc(minOrder)} to ${formatTusdc(maxOrder)} tUSDC to price this transfer.`}
                     </p>
                   )}
+                  {!mock && quote && quoteNote ? <p className="text-sm text-muted">{quoteNote}</p> : null}
                 </section>
-              ) : (
-                <section aria-label="Quote" className="space-y-1">
-                  <p className="font-mono text-[0.625rem] uppercase tracking-wide text-muted">Quote</p>
-                  <p className="text-sm text-muted">
-                    {deployment.status === "ready"
-                      ? "The hub address is published. A live quote arrives with the bridge flow."
-                      : deployment.status === "invalid"
-                        ? deployment.message
-                        : "A live quote appears after the hub is published."}
-                  </p>
-                </section>
-              )}
 
               {mock ? <p className="text-xs text-muted">Mock actions send no transactions.</p> : null}
               <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-                <button type="button" className={quietClass} disabled={gate.approve.length > 0 || covered} onClick={onApprove}>
-                  {covered ? "Approved" : "Approve"}
+                <button type="button" className={quietClass} disabled={gate.approve.length > 0 || covered || busy} onClick={onApprove}>
+                  {approveWrite.isPending ? "Approving…" : covered ? "Approved" : "Approve"}
                 </button>
                 <button
                   type="submit"
                   className={actionClass}
-                  disabled={gate.bridge.length > 0}
+                  disabled={gate.bridge.length > 0 || busy}
                   aria-describedby={gate.bridge.length > 0 ? "bridge-reasons" : undefined}
                 >
-                  Bridge tUSDC
+                  {bridgeWrite.isPending ? "Waiting for the wallet…" : "Bridge tUSDC"}
                 </button>
               </div>
               {run ? (
@@ -659,15 +1025,23 @@ export function BridgeView() {
                   )}
                 >
                   {gate.bridge.map((reason) => (
-                    <li key={reason}>{reasonText(reason, chainLabel(direction.src))}</li>
+                    <li key={reason}>{reasonText(reason, chainLabel(direction.src), minOrder, maxOrder)}</li>
                   ))}
                 </ul>
               ) : null}
-              {approvedAmount > 0n ? (
+              {actionError ? <p className="text-sm text-signal">{actionError}</p> : null}
+              {mock && sampleApproved > 0n ? (
                 <p className="text-xs text-muted">
-                  Sample approval covers {formatTusdc(approvedAmount)} tUSDC
-                  {amount !== null && approvedAmount < amount ? `, short of ${formatTusdc(amount)}` : ""}.
+                  Sample approval covers {formatTusdc(sampleApproved)} tUSDC
+                  {amount !== null && sampleApproved < amount ? `, short of ${formatTusdc(amount)}` : ""}.
                   No transaction was sent.
+                </p>
+              ) : null}
+              {!mock && chainAllowance > 0n ? (
+                <p className="text-xs text-muted">
+                  {chainAllowance >> 200n > 0n
+                    ? "This spoke is already approved for this wallet."
+                    : `Allowance covers ${formatTusdc(chainAllowance)} tUSDC for this spoke.`}
                 </p>
               ) : null}
               {(!mock && !connected) || wrongNetwork ? (
@@ -729,11 +1103,13 @@ export function BridgeView() {
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 className="font-display text-2xl text-ink" aria-live="polite">{label}</h2>
             <button type="button" className={quietClass} onClick={clearSample}>
-              Clear sample
+              {run.live ? "Clear" : "Clear sample"}
             </button>
           </div>
-          <p className="mt-2 text-sm text-signal">
-            Sample timeline. These hashes were not submitted on-chain.
+          <p className={cx("mt-2 text-sm", run.live ? "text-muted" : "text-signal")}>
+            {run.live
+              ? "On-chain timeline. Each link is a transaction from this transfer."
+              : "Sample timeline. These hashes were not submitted on-chain."}
           </p>
           <p className="mt-3 font-mono text-sm tabular-nums text-ink" data-stopwatch="true">
             Stopwatch{" "}
@@ -787,7 +1163,7 @@ export function BridgeView() {
             </p>
           ) : null}
           <div className="mt-4 flex flex-wrap gap-2">
-            {run.mode === "queue" && run.phase === "queued" && run.followUp === null ? (
+            {!run.live && run.mode === "queue" && run.phase === "queued" && run.followUp === null ? (
               <button
                 type="button"
                 className={quietClass}
@@ -796,7 +1172,8 @@ export function BridgeView() {
                 Sample: liquidity arrives
               </button>
             ) : null}
-            {run.mode === "refund" &&
+            {!run.live &&
+            run.mode === "refund" &&
             run.phase === "queued" &&
             run.followUp === null &&
             !refundIsReady ? (
@@ -804,7 +1181,8 @@ export function BridgeView() {
                 Sample: deadline has passed
               </button>
             ) : null}
-            {run.mode === "refund" &&
+            {!run.live &&
+            run.mode === "refund" &&
             run.phase === "queued" &&
             run.followUp === null &&
             refundIsReady ? (
@@ -817,7 +1195,7 @@ export function BridgeView() {
                 Request refund
               </button>
             ) : null}
-            {pokeIsReady ? (
+            {!run.live && pokeIsReady ? (
               <button
                 type="button"
                 className={quietClass}
@@ -830,7 +1208,7 @@ export function BridgeView() {
           </div>
           <ol className="mt-4 space-y-4">
             {run.steps.map((entry, index) => {
-              const chainId = chainFor(entry.chain, direction.src, direction.dst);
+              const chainId = chainFor(entry.chain, run.srcChainId, run.dstChainId);
               const elapsed = entry.observedAtMs - run.startedAtMs;
               return (
                 <li
@@ -840,11 +1218,11 @@ export function BridgeView() {
                 >
                   <p className="text-ink">{entry.label}</p>
                   <p className="mt-1 font-mono text-xs text-muted">
-                    {formatElapsed(elapsed)} · {elapsed.toString()} ms · sample block ms{" "}
-                    {entry.observedAtMs.toString()}
+                    {formatElapsed(elapsed)} · {elapsed.toString()} ms
+                    {run.live ? "" : ` · sample block ms ${entry.observedAtMs.toString()}`}
                   </p>
-                  <p className="mt-1 break-all font-mono text-xs text-ink" data-sample="true">
-                    Sample hash {entry.txHash}
+                  <p className="mt-1 break-all font-mono text-xs text-ink" data-sample={run.live ? undefined : "true"}>
+                    {run.live ? entry.txHash : `Sample hash ${entry.txHash}`}
                   </p>
                   <a
                     className="mt-1 inline-flex min-h-11 items-center underline decoration-line underline-offset-2"
@@ -852,7 +1230,7 @@ export function BridgeView() {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Sample tx on {chainLabel(chainId)}
+                    {run.live ? `View on ${chainLabel(chainId)}` : `Sample tx on ${chainLabel(chainId)}`}
                   </a>
                 </li>
               );
@@ -898,7 +1276,7 @@ function chainFor(role: ChainRole, src: number, dst: number): number {
   return lasna.id;
 }
 
-function reasonText(reason: BlockReason, sourceName: string): string {
+function reasonText(reason: BlockReason, sourceName: string, minOrder: bigint, maxOrder: bigint): string {
   switch (reason) {
     case "wrong-network":
       return `This wallet is not on ${sourceName}. Switch networks before approving or bridging.`;
@@ -907,7 +1285,9 @@ function reasonText(reason: BlockReason, sourceName: string): string {
     case "route-paused":
       return "This route is paused. A bridge into it would not be filled.";
     case "amount-outside":
-      return `The amount is outside ${formatTusdc(MOCK_MIN_ORDER)} to ${formatTusdc(MOCK_MAX_ORDER)} tUSDC.`;
+      return `The amount is outside ${formatTusdc(minOrder)} to ${formatTusdc(maxOrder)} tUSDC.`;
+    case "needs-wallet":
+      return `Connect a wallet on ${sourceName} before approving or bridging.`;
     case "missing-recipient":
       return "Enter a recipient address.";
     case "fee-below-quote":
@@ -923,7 +1303,7 @@ function reasonText(reason: BlockReason, sourceName: string): string {
     case "rpc-unconfirmed":
       return "The RPC has not confirmed the hub, so this desk will not offer a bridge.";
     case "flow-unpublished":
-      return "Approve and Bridge wait until the spoke flow is published. This build does not send that transaction.";
+      return "Approve and Bridge stay off until the spoke contracts are published.";
     default: {
       const never: never = reason;
       return never;

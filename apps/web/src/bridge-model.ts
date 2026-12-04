@@ -59,11 +59,14 @@ export type BlockReason =
   | "deadline-invalid"
   | "max-fee-invalid"
   | "needs-approval"
+  | "needs-wallet"
   | "rpc-unconfirmed"
   | "flow-unpublished";
 
 export type GateInput = {
-  mock: boolean;
+  /** Sample mode, or a deployment that includes the spoke to call. */
+  flowPublished: boolean;
+  needsWallet: boolean;
   wrongNetwork: boolean;
   hubPaused: boolean;
   routePaused: boolean;
@@ -184,7 +187,8 @@ export function usableRecipient(value: string): `0x${string}` | null {
 
 export function bridgeGate(input: GateInput): { approve: BlockReason[]; bridge: BlockReason[] } {
   const shared: BlockReason[] = [];
-  if (!input.mock) shared.push("flow-unpublished");
+  if (!input.flowPublished) shared.push("flow-unpublished");
+  if (input.needsWallet) shared.push("needs-wallet");
   if (input.rpcUnconfirmed) shared.push("rpc-unconfirmed");
   if (input.wrongNetwork) shared.push("wrong-network");
   if (input.hubPaused) shared.push("hub-paused");
@@ -314,4 +318,38 @@ export function readSummaryEta(
 
 function step(delayMs: number, kind: StepKind, label: string, chain: ChainRole): ScriptStep {
   return { delayMs, kind, label, chain };
+}
+
+export type ChainTx = {
+  kind: StepKind;
+  label: string;
+  chain: ChainRole;
+  txHash: `0x${string}`;
+};
+
+const HUB_EVENTS: Record<string, { kind: StepKind; label: string; chain: ChainRole }> = {
+  OrderAccepted: { kind: "hub", label: "Reactive accepted", chain: "hub" },
+  OrderQueued: { kind: "hub", label: "Reactive accepted", chain: "hub" },
+  ConfirmRequested: { kind: "reconfirm", label: "Confirmation requested", chain: "hub" },
+  FillRequested: { kind: "fill", label: "Fill requested", chain: "hub" },
+  RefundIssued: { kind: "return", label: "Deposit returned", chain: "hub" },
+};
+
+/** Map hub logs for one order into timeline steps. `queued` is true when the hub queued it. */
+export function stepsFromHubEvents(
+  logs: readonly { eventName: string; transactionHash: `0x${string}` }[],
+): { steps: ChainTx[]; queued: boolean } {
+  const steps: ChainTx[] = [];
+  const seen = new Set<string>();
+  let queued = false;
+  for (const log of logs) {
+    if (log.eventName === "OrderQueued") queued = true;
+    const mapped = HUB_EVENTS[log.eventName];
+    if (!mapped) continue;
+    const key = `${mapped.kind}:${log.transactionHash}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    steps.push({ ...mapped, txHash: log.transactionHash });
+  }
+  return { steps, queued };
 }

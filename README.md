@@ -2,7 +2,7 @@
 
 Cross-chain intents between Base Sepolia and Unichain Sepolia, filled by a Reactive contract on Lasna (Reactive Omni buildathon, track **Every Second Counts**).
 
-https://tandem-eta-eight.vercel.app
+https://runtandem.vercel.app
 
 ## What this is
 
@@ -31,7 +31,7 @@ Live status is tracked in `BACKLOG.md`. Snapshot:
 | Bench health | `pnpm bench health` exits 0: debt 0, both spokes drift 0, proxy overhead 80000/50000 |
 | Bench wallets | Two bench wallets and one demo wallet, separate from the deployer, each hold 0.02 ETH and 100 tUSDC on both spokes |
 | Bench runs | 11 instant fills each direction in `results/runs.jsonl`. User-perceived time on the campaign was 3.4–6.0 s |
-| Web | https://tandem-eta-eight.vercel.app. The hub address is published. Live quote, pool deposit, and proof numbers are not wired yet |
+| Web | https://runtandem.vercel.app. The hub address is published. Live quote, pool deposit, and proof numbers are not wired yet |
 | Testnet | Live and registry-locked. Addresses are in `deployments/testnet.json`. Both 1 tUSDC smokes filled. All five contracts are Sourcify exact matches. Live `gasSettle` is 185467; the file still has the constructor value 150000 |
 
 ## Repository map

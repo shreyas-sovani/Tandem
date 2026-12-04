@@ -14,7 +14,9 @@ export {
   unichainSepolia,
 } from "../../../packages/sdk/src/chains";
 
+export { erc20Abi } from "../../../packages/sdk/src/abi/erc20";
 export { tandemHubAbi } from "../../../packages/sdk/src/abi/tandemHub";
+export { tandemSpokeAbi } from "../../../packages/sdk/src/abi/tandemSpoke";
 
 export { Tier } from "../../../packages/sdk/src/types";
 export type { Quote } from "../../../packages/sdk/src/types";
@@ -23,6 +25,10 @@ export { quoteFee } from "../../../packages/sdk/src/fee";
 export type { FeeParams, FeeQuote } from "../../../packages/sdk/src/fee";
 
 export { parseDeployments } from "../../../packages/sdk/src/deployments-schema";
+
+export { findHubTxs, readQuote } from "../../../packages/sdk/src/hub";
+export { getLogsChunked } from "../../../packages/sdk/src/logs";
+export { parseOrderOpened } from "../../../packages/sdk/src/spoke";
 
 export { tandemTestUsdAbi } from "../../../packages/sdk/src/tokenAbi";
 export { encodeFaucet, faucetCooldownRemaining, readBalance } from "../../../packages/sdk/src/token";

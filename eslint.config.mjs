@@ -23,6 +23,8 @@ export default tseslint.config(
       globals: {
         console: "readonly",
         process: "readonly",
+        module: "readonly",
+        URL: "readonly",
       },
     },
   },

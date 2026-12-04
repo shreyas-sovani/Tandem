@@ -1339,7 +1339,7 @@ Stack per PRD §12.5 and ADR-019. No backend (CORS verified).
   - a scripted no-wallet smoke test (e.g., Playwright) against the hosted URL: `/` loads with a live quote, `/proof` renders, one `/order/<id>` renders.
 - **Success:** the smoke test passes on the hosted URL; the hub address shown equals `deployments/testnet.json`; HUMAN's J0 run (CP4) succeeds.
 - **Failure:** the hosted site points to stale deployments or results.
-- [ ] **Status:** IN PROGRESS — OWNER — 2026-11-21 — production https://tandem-eta-eight.vercel.app (`shreyas-sovanis-projects/tandem`, root `apps/web`). Hub address renders from the bundled deployments file. `/proof` is still the empty shell, `/order/[id]` does not exist, and the no-wallet smoke test has not passed.
+- [ ] **Status:** IN PROGRESS — OWNER — 2026-11-21 — production https://runtandem.vercel.app (`shreyas-sovanis-projects/tandem`, root `apps/web`). Hub address renders from the bundled deployments file. `/proof` is still the empty shell, `/order/[id]` does not exist, and the no-wallet smoke test has not passed.
   - Vercel Authentication was on for `*.vercel.app`. It is turned off so the production alias is public. Firewall and DDoS mitigation stay on.
 
 #### G-6 (P1) · Proof extensions and P1 UI

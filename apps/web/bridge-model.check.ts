@@ -20,6 +20,7 @@ import {
   runMode,
   sampleHash,
   scaleQuote,
+  stepsFromHubEvents,
   usableRecipient,
   type GateInput,
   type RunMode,
@@ -33,7 +34,8 @@ function expect(condition: unknown, message: string): asserts condition {
 
 function openGate(overrides: Partial<GateInput> = {}): GateInput {
   return {
-    mock: true,
+    flowPublished: true,
+    needsWallet: false,
     wrongNetwork: false,
     hubPaused: false,
     routePaused: false,
@@ -248,7 +250,15 @@ function runBridgeModelChecks(): void {
     bridgeGate(openGate({ minutes: null })).bridge.includes("deadline-invalid"),
     "deadline blank",
   );
-  expect(bridgeGate(openGate({ mock: false })).bridge.includes("flow-unpublished"), "live flow");
+  expect(
+    bridgeGate(openGate({ flowPublished: false })).bridge.includes("flow-unpublished"),
+    "unpublished flow",
+  );
+  expect(
+    !bridgeGate(openGate({ flowPublished: true })).bridge.includes("flow-unpublished"),
+    "published flow",
+  );
+  expect(bridgeGate(openGate({ needsWallet: true })).approve.includes("needs-wallet"), "wallet");
 
   expect(runMode("fill", true) === "fill", "fill");
   expect(runMode("fill", false) === "queue", "fill falls through to queue");
@@ -327,6 +337,18 @@ function runBridgeModelChecks(): void {
   expect(readSummaryEta(summary, "1301->84532", "instant") === null, "other direction");
   expect(readSummaryEta(null, "84532->1301", "instant") === null, "empty summary");
   expect(readSummaryEta({ groups: "no" }, "84532->1301", "instant") === null, "bad summary");
+
+  const hubHash = `0x${"a".repeat(64)}` as const;
+  const fillHash = `0x${"b".repeat(64)}` as const;
+  const observed = stepsFromHubEvents([
+    { eventName: "OrderAccepted", transactionHash: hubHash },
+    { eventName: "OrderQueued", transactionHash: hubHash },
+    { eventName: "FillRequested", transactionHash: fillHash },
+    { eventName: "DriftObserved", transactionHash: hubHash },
+  ]);
+  expect(observed.queued, "queued flag");
+  expect(observed.steps.length === 2, "accepted and fill, queued shares the accept tx");
+  expect(observed.steps[0]?.kind === "hub" && observed.steps[1]?.kind === "fill", "hub then fill");
 }
 
 runBridgeModelChecks();
