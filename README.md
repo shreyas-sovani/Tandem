@@ -1,30 +1,21 @@
+<p align="center">
+  <img src="assets/larp-banner.svg" alt="A gold coin flies from the blue keep of Base Sepolia, past the Lasna beacon, to the violet keep of Unichain Sepolia, and a cyan coin flies back." width="920">
+</p>
+
 # Tandem
 
-Cross-chain intents between Base Sepolia and Unichain Sepolia, filled by a Reactive contract on Lasna (Reactive Omni buildathon, track **Every Second Counts**).
+*Hear ye. Two shores. One watcher. The purse arrives before the sand runs out.*
 
-https://runtandem.vercel.app
+**Step into the rite:** https://runtandem.vercel.app
 
-## What this is
+## The trouble
 
-A user escrows tUSDC (`TandemTestUSD`) on one spoke. The hub on Lasna prices the order, reserves destination liquidity, and asks the destination spoke to pay the recipient. Large orders take an extra source confirmation (Verified tier). If the destination cannot pay, the order waits in a queue and settles when liquidity arrives.
+Traveler, your coin is on the wrong shore. Base Sepolia holds the purse. Unichain Sepolia is where the purse must be. Between them stand clerks, runners, and slow attestations, and every one of them makes you wait while the candle burns.
 
-```
-Base Sepolia TandemSpoke ──events──▶ Lasna TandemHub ──callbacks──▶ Unichain Sepolia TandemSpoke
-```
+## The rite
 
-Deployed addresses are in `deployments/testnet.json`.
+Tandem plants a spoke on each shore and a single Reactive watcher on Lasna. You lay **tUSDC** in the near spoke. The watcher hears that flare, names the price, and bids the far spoke pay your recipient from the pooled vault. No squire of ours carries the bag. If the far vault is thin, the order waits in the queue and settles the instant coin arrives. A great sum must be sworn again on the source shore before it is allowed to cross.
 
-## Repository
+The true names of the contracts are kept in [`deployments/testnet.json`](deployments/testnet.json).
 
-| Path             | Role                                     |
-| ---------------- | ---------------------------------------- |
-| `contracts/`     | Hub, spokes, tUSDC (Foundry)             |
-| `packages/sdk`   | Chains, ABIs, shared types               |
-| `packages/bench` | Latency campaign CLI                     |
-| `apps/web`       | Hosted Next.js app                       |
-| `deployments/`   | `testnet.json` written by deploy tooling |
-| `results/`       | Benchmark outputs written by the bench   |
-
-## License
-
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).

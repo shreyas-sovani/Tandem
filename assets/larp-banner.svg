@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 300" role="img" aria-labelledby="title desc">
+  <title id="title">Tandem</title>
+  <desc id="desc">A gold coin flies from the blue keep of Base Sepolia, past the Lasna beacon, to the violet keep of Unichain Sepolia, then back again.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#312e81">
+        <animate attributeName="stop-color" values="#312e81;#7c3aed;#312e81" dur="8s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="0.55" stop-color="#db2777">
+        <animate attributeName="stop-color" values="#db2777;#f59e0b;#06b6d4;#db2777" dur="8s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="1" stop-color="#0ea5e9">
+        <animate attributeName="stop-color" values="#0ea5e9;#a855f7;#0ea5e9" dur="8s" repeatCount="indefinite"/>
+      </stop>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fef08a"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <path id="forth" d="M168 188 C 330 70, 630 70, 792 188" fill="none"/>
+    <path id="back" d="M792 210 C 630 250, 330 250, 168 210" fill="none"/>
+  </defs>
+
+  <rect width="960" height="300" rx="28" fill="url(#sky)"/>
+  <g fill="#fef9c3">
+    <circle cx="80" cy="48" r="2">
+      <animate attributeName="opacity" values="0.2;1;0.2" dur="2.4s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="210" cy="36" r="1.6">
+      <animate attributeName="opacity" values="1;0.15;1" dur="3.1s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="480" cy="28" r="2.2">
+      <animate attributeName="opacity" values="0.3;1;0.3" dur="1.8s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="700" cy="44" r="1.5">
+      <animate attributeName="opacity" values="0.2;1;0.2" dur="2.7s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="880" cy="32" r="2">
+      <animate attributeName="opacity" values="1;0.2;1" dur="2.2s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <path d="M168 188 C 330 70, 630 70, 792 188" fill="none" stroke="#fde68a" stroke-width="3" stroke-dasharray="8 10" opacity="0.85">
+    <animate attributeName="stroke-dashoffset" from="0" to="-72" dur="1.6s" repeatCount="indefinite"/>
+  </path>
+  <path d="M792 210 C 630 250, 330 250, 168 210" fill="none" stroke="#67e8f9" stroke-width="3" stroke-dasharray="8 10" opacity="0.8">
+    <animate attributeName="stroke-dashoffset" from="0" to="72" dur="1.6s" repeatCount="indefinite"/>
+  </path>
+
+  <g>
+    <rect x="118" y="150" width="100" height="78" rx="8" fill="#1d4ed8"/>
+    <polygon points="118,150 168,112 218,150" fill="#93c5fd"/>
+    <rect x="154" y="176" width="28" height="52" fill="#fde68a"/>
+    <text x="168" y="252" text-anchor="middle" fill="#eff6ff" font-family="Georgia, serif" font-size="16" font-weight="700">BASE</text>
+  </g>
+
+  <g filter="url(#glow)">
+    <circle cx="480" cy="118" r="28" fill="none" stroke="#fef08a" stroke-width="3">
+      <animate attributeName="r" values="22;36;22" dur="2.4s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.9;0.2;0.9" dur="2.4s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="480" cy="118" r="16" fill="#facc15"/>
+    <text x="480" y="168" text-anchor="middle" fill="#fff7ed" font-family="Georgia, serif" font-size="16" font-weight="700">LASNA</text>
+  </g>
+
+  <g>
+    <rect x="742" y="150" width="100" height="78" rx="8" fill="#7e22ce"/>
+    <polygon points="742,150 792,108 842,150" fill="#f0abfc"/>
+    <rect x="778" y="176" width="28" height="52" fill="#fde68a"/>
+    <text x="792" y="252" text-anchor="middle" fill="#faf5ff" font-family="Georgia, serif" font-size="16" font-weight="700">UNICHAIN</text>
+  </g>
+
+  <g filter="url(#glow)">
+    <circle r="11" fill="url(#gold)" stroke="#fff7ed" stroke-width="2">
+      <animateMotion dur="3.4s" repeatCount="indefinite" rotate="auto">
+        <mpath href="#forth" xlink:href="#forth"/>
+      </animateMotion>
+    </circle>
+    <circle r="8" fill="#22d3ee" stroke="#ecfeff" stroke-width="2">
+      <animateMotion dur="3.4s" begin="1.7s" repeatCount="indefinite" rotate="auto">
+        <mpath href="#back" xlink:href="#back"/>
+      </animateMotion>
+    </circle>
+  </g>
+
+  <text x="480" y="40" text-anchor="middle" fill="#fff7ed" font-family="Georgia, serif" font-size="28" font-weight="700">The coin crosses before the candle dies</text>
+</svg>
