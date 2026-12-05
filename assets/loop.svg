@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 220" role="img" aria-labelledby="title desc">
+  <title id="title">Tandem loop</title>
+  <desc id="desc">A deposit on Base Sepolia or Unichain Sepolia is seen by the Tandem hub on Lasna, which calls the other chain and pays the recipient.</desc>
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="0.5" stop-color="#1e1b4b"/>
+      <stop offset="1" stop-color="#3b0764"/>
+    </linearGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="hub" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="uni" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e879f9"/>
+      <stop offset="1" stop-color="#7e22ce"/>
+    </linearGradient>
+    <path id="to-hub" d="M250 108 H390" fill="none"/>
+    <path id="to-dst" d="M570 108 H710" fill="none"/>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="220" rx="24" fill="url(#ground)"/>
+
+  <g filter="url(#soft)">
+    <rect x="36" y="58" width="214" height="100" rx="16" fill="#0b1220" stroke="url(#base)" stroke-width="2"/>
+    <rect x="373" y="48" width="214" height="120" rx="16" fill="#0b1220" stroke="url(#hub)" stroke-width="2"/>
+    <rect x="710" y="58" width="214" height="100" rx="16" fill="#0b1220" stroke="url(#uni)" stroke-width="2"/>
+  </g>
+
+  <text x="143" y="96" text-anchor="middle" fill="#e0f2fe" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700">Base Sepolia</text>
+  <text x="143" y="120" text-anchor="middle" fill="#7dd3fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13">Spoke escrows tUSDC</text>
+  <text x="143" y="142" text-anchor="middle" fill="#bae6fd" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">or the reverse shore</text>
+
+  <text x="480" y="92" text-anchor="middle" fill="#fef3c7" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700">Lasna</text>
+  <text x="480" y="116" text-anchor="middle" fill="#fcd34d" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13">Hub prices, reserves,</text>
+  <text x="480" y="136" text-anchor="middle" fill="#fde68a" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13">queues, and calls back</text>
+
+  <text x="817" y="96" text-anchor="middle" fill="#fae8ff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700">Unichain Sepolia</text>
+  <text x="817" y="120" text-anchor="middle" fill="#f0abfc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13">Spoke pays the recipient</text>
+  <text x="817" y="142" text-anchor="middle" fill="#f5d0fe" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">from pooled liquidity</text>
+
+  <line x1="250" y1="108" x2="373" y2="108" stroke="#38bdf8" stroke-width="3" stroke-dasharray="7 9">
+    <animate attributeName="stroke-dashoffset" from="0" to="-64" dur="1.2s" repeatCount="indefinite"/>
+  </line>
+  <line x1="587" y1="108" x2="710" y2="108" stroke="#f0abfc" stroke-width="3" stroke-dasharray="7 9">
+    <animate attributeName="stroke-dashoffset" from="0" to="-64" dur="1.2s" repeatCount="indefinite"/>
+  </line>
+
+  <circle r="6" fill="#7dd3fc">
+    <animateMotion dur="1.8s" repeatCount="indefinite">
+      <mpath href="#to-hub" xlink:href="#to-hub"/>
+    </animateMotion>
+  </circle>
+  <circle r="6" fill="#f9a8d4">
+    <animateMotion dur="1.8s" begin="0.9s" repeatCount="indefinite">
+      <mpath href="#to-dst" xlink:href="#to-dst"/>
+    </animateMotion>
+  </circle>
+
+  <text x="312" y="96" text-anchor="middle" fill="#bae6fd" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">event</text>
+  <text x="648" y="96" text-anchor="middle" fill="#fbcfe8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">callback</text>
+</svg>
